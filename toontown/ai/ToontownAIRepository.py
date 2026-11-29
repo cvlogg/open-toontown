@@ -47,6 +47,7 @@ from toontown.uberdog.DistributedPartyManagerAI import DistributedPartyManagerAI
 from toontown.safezone.SafeZoneManagerAI import SafeZoneManagerAI
 from toontown.shtiker.CogPageManagerAI import CogPageManagerAI
 from toontown.spellbook.ToontownMagicWordManagerAI import ToontownMagicWordManagerAI
+from toontown.building.DistributedBuildingLayoutMgrAI import DistributedBuildingLayoutMgrAI
 from toontown.suit.SuitInvasionManagerAI import SuitInvasionManagerAI
 from toontown.toon import NPCToons
 from toontown.toonbase import ToontownGlobals
@@ -93,6 +94,7 @@ class ToontownAIRepository(ToontownInternalRepository):
         self.trophyMgr = None
         self.safeZoneManager = None
         self.magicWordManager = None
+        self.buildingLayoutMgr = None
         self.partyManager = None
         self.zoneTable = {}
         self.dnaStoreMap = {}
@@ -223,6 +225,10 @@ class ToontownAIRepository(ToontownInternalRepository):
         # Generate our magic word manager...
         self.magicWordManager = ToontownMagicWordManagerAI(self)
         self.magicWordManager.generateWithRequired(OTP_ZONE_ID_MANAGEMENT)
+
+        # Generate our building layout manager...
+        self.buildingLayoutMgr = DistributedBuildingLayoutMgrAI(self)
+        self.buildingLayoutMgr.generateWithRequired(OTP_ZONE_ID_MANAGEMENT)
 
         # Generate our Tutorial manager...
         self.tutorialManager = TutorialManagerAI(self)

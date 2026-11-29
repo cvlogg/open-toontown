@@ -826,6 +826,143 @@ class Fireworks(MagicWord):
             del self.fireworkShows[zoneId]
 
 
+def _getBuildingLayoutZone(toon):
+    from toontown.building import BuildingLayoutGlobals
+    return BuildingLayoutGlobals.getLayoutZoneId(toon.zoneId)
+
+
+class NearestBuilding(MagicWord):
+    aliases = ["nearbuilding", "whichbuilding"]
+    desc = "Shows the name and position of the building closest to you."
+    advancedDesc = "Use the name this prints with ~moveBuilding and ~resetBuilding. Positions are relative to the " \
+                   "street or playground, not to your Toon."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        mgr = base.cr.buildingLayoutMgr
+        view = mgr.getCurrentView() if mgr else None
+        if not view:
+            return "Buildings can't be moved here."
+        key = view.findNearest(base.localAvatar)
+        if not key:
+            return "There are no buildings here."
+        x, y, z, h = view.getTransform(key)
+        moved = " (moved)" if key in mgr.getZoneOverrides(view.layoutZoneId) else ""
+        return "{0}{1} at {2:.1f} {3:.1f} {4:.1f}, heading {5:.1f}".format(key, moved, x, y, z, h)
+
+
+class NudgeBuilding(MagicWord):
+    aliases = ["nudgebldg"]
+    desc = "Moves the building closest to you by an offset."
+    advancedDesc = "Moves the nearest building by dx and dy feet along the street's axes and turns it by dh " \
+                   "degrees. The move is saved on the server and seen by everyone."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("dx", float, True), ("dy", float, False, 0.0), ("dh", float, False, 0.0), ("dz", float, False, 0.0)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        dx, dy, dh, dz = args
+        mgr = base.cr.buildingLayoutMgr
+        view = mgr.getCurrentView() if mgr else None
+        if not view:
+            return "Buildings can't be moved here."
+        if not mgr.canEdit():
+            return "You don't have access to move buildings."
+        key = view.findNearest(base.localAvatar)
+        if not key:
+            return "There are no buildings here."
+        x, y, z, h = view.getTransform(key)
+        mgr.d_requestMoveBuilding(view.layoutZoneId, key, x + dx, y + dy, z + dz, h + dh)
+        return "Requested move of {0}.".format(key)
+
+
+class MoveBuilding(MagicWord):
+    aliases = ["movebldg"]
+    desc = "Moves a building in your street or playground to a position."
+    advancedDesc = "Get the building's name with ~nearestBuilding. x, y and z are relative to the street or " \
+                   "playground, and h is the heading in degrees. The move is saved and seen by everyone."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("name", str, True), ("x", float, True), ("y", float, True), ("z", float, False, 0.0),
+                 ("h", float, False, 0.0)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        key, x, y, z, h = args
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        error = self.air.buildingLayoutMgr.moveBuilding(layoutZoneId, key, x, y, z, h)
+        if error:
+            return error
+        return "Moved {0} to {1:.1f} {2:.1f} {3:.1f}, heading {4:.1f}.".format(key, x, y, z, h)
+
+
+class ResetBuilding(MagicWord):
+    aliases = ["resetbldg"]
+    desc = "Puts a moved building back where the DNA file has it."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("name", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        key = args[0]
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        error = self.air.buildingLayoutMgr.resetBuilding(layoutZoneId, key)
+        if error:
+            return error
+        return "Reset {0}.".format(key)
+
+
+class ResetZoneBuildings(MagicWord):
+    aliases = ["resetallbuildings"]
+    desc = "Puts every moved building in your street or playground back where the DNA file has it."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        count = self.air.buildingLayoutMgr.resetZone(layoutZoneId)
+        return "Reset {0} building{1} in zone {2}.".format(count, "" if count == 1 else "s", layoutZoneId)
+
+
+class ListMovedBuildings(MagicWord):
+    aliases = ["movedbuildings"]
+    desc = "Lists the moved buildings in your street or playground."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        overrides = self.air.buildingLayoutMgr.getZoneOverrides(layoutZoneId)
+        if not overrides:
+            return "No buildings have been moved in zone {0}.".format(layoutZoneId)
+        keys = sorted(overrides.keys())
+        lines = ["{0} moved in zone {1}:".format(len(keys), layoutZoneId)]
+        lines.extend(keys[:10])
+        if len(keys) > 10:
+            lines.append("...and {0} more.".format(len(keys) - 10))
+        return "\n".join(lines)
+
+
 # Instantiate all classes defined here to register them.
 # A bit hacky, but better than the old system
 for item in list(globals().values()):
