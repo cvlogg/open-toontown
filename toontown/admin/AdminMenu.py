@@ -78,7 +78,8 @@ class AdminMenu(DirectObject):
     def __init__(self):
         DirectObject.__init__(self)
         from toontown.admin.BuildingMoverTool import BuildingMoverTool
-        self.ToolClasses = [BuildingMoverTool]
+        from toontown.admin.FunTool import FunTool
+        self.ToolClasses = [BuildingMoverTool, FunTool]
         self.frame = None
         self.toolButtons = []
         self.toolPanel = None

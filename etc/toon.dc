@@ -91,6 +91,7 @@ from toontown.minigame import DistributedTagTreasure/AI
 from toontown.coghq import DistributedCashbotBossTreasure/AI
 from toontown.building import DistributedTrophyMgr/AI
 from toontown.building import DistributedBuildingLayoutMgr/AI
+from toontown.admin import DistributedAdminFunMgr/AI
 from toontown.building import DistributedBuilding/AI
 from toontown.building import DistributedAnimBuilding/AI
 from toontown.building import DistributedToonInterior/AI
@@ -1612,6 +1613,12 @@ dclass DistributedBuildingLayoutMgr : DistributedObject {
   requestMoveBuilding(uint32, string, float64, float64, float64, float64) airecv clsend;
   requestResetBuilding(uint32, string) airecv clsend;
   requestDropCog(uint32, float64, float64, float64) airecv clsend;
+};
+
+dclass DistributedAdminFunMgr : DistributedObject {
+  setToonStates(string) required broadcast ram;
+  setWorldStates(string) required broadcast ram;
+  playToonEffect(uint32, string, string) broadcast;
 };
 
 dclass DistributedBuilding : DistributedObject {
