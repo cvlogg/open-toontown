@@ -1332,11 +1332,15 @@ class CogBuilding(MagicWord):
                 return "Every building on this street already belongs to the Cogs."
             block = random.choice(toonBlocks)
         floors = max(0, min(5, args[1]))
+        # Street Cog buildings use difficulties 0-8 (Cog levels 1-9); the ones above are for other buildings
+        # and have no street building model.
+        streetDifficulties = range(min(9, len(SuitBuildingGlobals.SuitBuildingInfo)))
         if floors:
-            difficulties = [d for d, info in enumerate(SuitBuildingGlobals.SuitBuildingInfo)
-                            if info[0][0] <= floors <= info[0][1]]
+            difficulties = [d for d in streetDifficulties
+                            if SuitBuildingGlobals.SuitBuildingInfo[d][0][0] <= floors <=
+                            SuitBuildingGlobals.SuitBuildingInfo[d][0][1]]
         else:
-            difficulties = list(range(len(SuitBuildingGlobals.SuitBuildingInfo)))
+            difficulties = list(streetDifficulties)
             floors = None
         difficulty = random.choice(difficulties or [0])
         bm.getBuilding(block).suitTakeOver(track, difficulty, None if floors is None else floors - 1)
