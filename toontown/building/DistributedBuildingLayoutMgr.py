@@ -33,8 +33,7 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
         for view in BuildingLayoutView.getActiveViews():
             for key in view.getKeys():
                 view.resetBuilding(key, live=True)
-            for key, transform in self.getZoneOverrides(view.layoutZoneId).items():
-                view.applyOverride(key, *transform, live=True)
+            view.applyOverrides(self.getZoneOverrides(view.layoutZoneId))
 
     def disable(self):
         if self.cr.buildingLayoutMgr is self:

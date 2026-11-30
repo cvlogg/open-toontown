@@ -833,7 +833,7 @@ def _getBuildingLayoutZone(toon):
 
 class NearestBuilding(MagicWord):
     aliases = ["nearbuilding", "whichbuilding"]
-    desc = "Shows the name and position of the building closest to you."
+    desc = "Shows the name and position of the building, prop or NPC spot closest to you."
     advancedDesc = "Use the name this prints with ~moveBuilding and ~resetBuilding. Positions are relative to the " \
                    "street or playground, not to your Toon."
     execLocation = MagicWordConfig.EXEC_LOC_CLIENT
@@ -871,7 +871,7 @@ class AdminMenu(MagicWord):
 
 class NudgeBuilding(MagicWord):
     aliases = ["nudgebldg"]
-    desc = "Moves the building closest to you by an offset."
+    desc = "Moves the building, prop or NPC spot closest to you by an offset."
     advancedDesc = "Moves the nearest building by dx and dy feet along the street's axes and turns it by dh " \
                    "degrees. The move is saved on the server and seen by everyone."
     execLocation = MagicWordConfig.EXEC_LOC_CLIENT
@@ -898,7 +898,7 @@ class NudgeBuilding(MagicWord):
 
 class MoveBuilding(MagicWord):
     aliases = ["movebldg"]
-    desc = "Moves a building in your street or playground to a position."
+    desc = "Moves a building, prop or NPC spot in your street or playground to a position."
     advancedDesc = "Get the building's name with ~nearestBuilding. x, y and z are relative to the street or " \
                    "playground, and h is the heading in degrees. The move is saved and seen by everyone."
     execLocation = MagicWordConfig.EXEC_LOC_SERVER
@@ -921,7 +921,7 @@ class MoveBuilding(MagicWord):
 
 class ResetBuilding(MagicWord):
     aliases = ["resetbldg"]
-    desc = "Puts a moved building back where the DNA file has it."
+    desc = "Puts a moved building, prop or NPC spot back where the DNA file has it."
     execLocation = MagicWordConfig.EXEC_LOC_SERVER
     accessLevel = 'ADMIN'
     administrative = True
@@ -941,7 +941,7 @@ class ResetBuilding(MagicWord):
 
 class ResetZoneBuildings(MagicWord):
     aliases = ["resetallbuildings"]
-    desc = "Puts every moved building in your street or playground back where the DNA file has it."
+    desc = "Puts every moved object in your street or playground back where the DNA file has it."
     execLocation = MagicWordConfig.EXEC_LOC_SERVER
     accessLevel = 'ADMIN'
     administrative = True
@@ -957,7 +957,7 @@ class ResetZoneBuildings(MagicWord):
 
 class ListMovedBuildings(MagicWord):
     aliases = ["movedbuildings"]
-    desc = "Lists the moved buildings in your street or playground."
+    desc = "Lists the moved objects in your street or playground."
     execLocation = MagicWordConfig.EXEC_LOC_SERVER
     accessLevel = 'ADMIN'
     administrative = True

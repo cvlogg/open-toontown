@@ -1,5 +1,5 @@
 """
-Admin tool: click a building to select it, drag it along the ground to move it.
+Admin tool: click a building, prop or NPC to select it, drag it along the ground to move it.
 
 The drag is a local preview only. When the mouse button is released the
 final position goes to the AI's building layout manager, which checks the
@@ -30,7 +30,7 @@ OVERHEAD_CAMERA = (Point3(0.0, -35.0, 85.0), Point3(0.0, -33.5, 82.5), Point3(0.
 
 class BuildingMoverTool(AdminTool):
     notify = DirectNotifyGlobal.directNotify.newCategory('BuildingMoverTool')
-    name = 'Move building'
+    name = 'Move objects'
 
     def __init__(self, menu):
         AdminTool.__init__(self, menu)
@@ -92,11 +92,11 @@ class BuildingMoverTool(AdminTool):
         self.rotateRightButton = makeButton(panel, 'Turn right 15', self.__rotateSelected, (0.61, 0, -0.38),
                                             extraArgs=[-BUTTON_ROTATE_STEP])
         self.undoButton = makeButton(panel, 'Undo', self.__undo, (0.21, 0, -0.47))
-        self.resetButton = makeButton(panel, 'Reset building', self.__resetSelected, (0.61, 0, -0.47))
+        self.resetButton = makeButton(panel, 'Reset position', self.__resetSelected, (0.61, 0, -0.47))
         self.snapButton = makeButton(panel, '', self.__cycleSnap, (0.21, 0, -0.56))
         self.cameraButton = makeButton(panel, 'Overhead camera', self.__toggleOverhead, (0.61, 0, -0.56))
         self.helpLabel = makeLabel(
-            panel, 'Click a building to select it, then drag it along the ground. '
+            panel, 'Click a building, prop or NPC to select it, then drag it along the ground. '
                    'The mouse wheel turns it. Moves save when you let go.',
             (0.04, 0, -0.68), scale=0.032, wordwrap=24)
         self.widgets = [self.selectedLabel, self.positionLabel, self.statusLabel, self.rotateLeftButton,
@@ -107,9 +107,9 @@ class BuildingMoverTool(AdminTool):
         if not self.widgets:
             return
         if self.view is None:
-            self.selectedLabel['text'] = "Buildings can't be moved here."
+            self.selectedLabel['text'] = "Objects can't be moved here."
         elif self.selectedKey is None:
-            self.selectedLabel['text'] = 'No building selected.'
+            self.selectedLabel['text'] = 'Nothing selected.'
         else:
             self.selectedLabel['text'] = self.selectedKey
         transform = self.view.getTransform(self.selectedKey) if self.view and self.selectedKey else None
@@ -215,14 +215,16 @@ class BuildingMoverTool(AdminTool):
         self.__stopDrag(send=True)
 
     def __startDrag(self):
-        x, y, z, h = self.view.getTransform(self.selectedKey)
-        hit = self.__mouseGroundPoint(z)
+        # Dragging happens on a horizontal plane through the object, in the DNA root's space;
+        # each frame the point is converted into the object's own frame (see BuildingLayoutView).
+        rootPos = self.view.getRootPos(self.selectedKey)
+        hit = self.__mouseGroundPoint(rootPos[2])
         if hit is None:
             return
         self.dragging = True
-        self.dragZ = z
-        self.dragStart = (x, y, z, h)
-        self.dragOffset = Point3(x, y, z) - hit
+        self.dragZ = rootPos[2]
+        self.dragStart = self.view.getTransform(self.selectedKey)
+        self.dragOffset = rootPos - hit
         taskMgr.add(self.__dragTask, self.__taskName('drag'))
 
     def __dragTask(self, task):
@@ -230,12 +232,13 @@ class BuildingMoverTool(AdminTool):
             return task.done
         hit = self.__mouseGroundPoint(self.dragZ)
         if hit is not None:
-            pos = hit + self.dragOffset
+            local = self.view.rootPointToFrame(self.selectedKey, hit + self.dragOffset)
+            x, y, z = local[0], local[1], self.dragStart[2]
             snap = SNAP_STEPS[self.snapIndex]
             if snap:
-                pos = Point3(round(pos[0] / snap) * snap, round(pos[1] / snap) * snap, pos[2])
+                x, y = round(x / snap) * snap, round(y / snap) * snap
             h = self.view.getTransform(self.selectedKey)[3]
-            self.view.applyOverride(self.selectedKey, pos[0], pos[1], self.dragZ, h)
+            self.view.applyOverride(self.selectedKey, x, y, z, h)
             self.__updateLabels()
         return task.cont
 
@@ -267,7 +270,7 @@ class BuildingMoverTool(AdminTool):
     def __requestMove(self, key, transform, previous):
         mgr = base.cr.buildingLayoutMgr
         if not mgr or not mgr.canEdit():
-            self.__setStatus("You don't have access to move buildings.")
+            self.__setStatus("You don't have access to move objects.")
             self.view.applyOverride(key, *previous)
             self.__updateLabels()
             return
@@ -302,7 +305,7 @@ class BuildingMoverTool(AdminTool):
         if self.selectedKey is None or not mgr or not self.view:
             return
         if self.selectedKey not in mgr.getZoneOverrides(self.view.layoutZoneId):
-            self.__setStatus('This building is already where the DNA file has it.')
+            self.__setStatus('This is already where the DNA file has it.')
             return
         before = self.view.getTransform(self.selectedKey)
         self.undoStack.append((self.view.layoutZoneId, self.selectedKey, before, before))
