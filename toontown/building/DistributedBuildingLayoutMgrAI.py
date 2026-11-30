@@ -2,7 +2,7 @@ import json
 import os
 import sys
 
-from panda3d.core import ConfigVariableString
+from panda3d.core import ConfigVariableString, Point3
 
 from direct.directnotify import DirectNotifyGlobal
 from direct.distributed.DistributedObjectAI import DistributedObjectAI
@@ -64,7 +64,41 @@ class DistributedBuildingLayoutMgrAI(DistributedObjectAI):
             return
         self.resetBuilding(layoutZoneId, key)
 
+    def requestDropCog(self, suitId, x, y, z):
+        avId = self.air.getAvatarIdFromSender()
+        if not self.__checkAccess(avId, 'requestDropCog'):
+            return
+        result = self.dropCog(suitId, x, y, z)
+        if result:
+            self.notify.info('requestDropCog from %s: %s' % (avId, result))
+
     # Public API, also used by magic words. Each returns an error string or None.
+
+    def dropCog(self, suitId, x, y, z):
+        """
+        Replaces a walking street Cog with an identical one that flies in at the
+        suit path point nearest to (x, y, z) and walks on from there. Cogs only
+        exist on suit paths, so this is as close to "put it here" as they allow.
+        Nothing is saved: Cogs come and go on their own.
+        """
+        from toontown.suit.DistributedSuitAI import DistributedSuitAI
+        suit = self.air.doId2do.get(suitId)
+        if not isinstance(suit, DistributedSuitAI) or not suit.sp:
+            return 'Not a street Cog.'
+        if not BuildingLayoutGlobals.isValidTransform(x, y, z, 0):
+            return 'Position is out of bounds.'
+        if suit.pathState != 1:
+            return 'That Cog is busy (in a battle or flying).'
+        sp = suit.sp
+        target = Point3(x, y, z)
+        points = sorted(sp.streetPointList, key=lambda p: (p.getPos() - target).lengthSquared())
+        for point in points[:BuildingLayoutGlobals.COG_DROP_POINT_TRIES]:
+            newSuit = sp.createNewSuit([], [point], suitLevel=suit.getActualLevel(), suitName=suit.dna.name,
+                                       skelecog=suit.isSkelecog, revives=suit.getSkeleRevives())
+            if newSuit:
+                sp.removeSuit(suit)
+                return None
+        return 'No free suit path point near there.'
 
     def moveBuilding(self, layoutZoneId, key, x, y, z, h):
         if not self.__isValidLayoutZone(layoutZoneId):

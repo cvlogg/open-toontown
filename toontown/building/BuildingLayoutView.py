@@ -194,7 +194,8 @@ class BuildingLayoutView:
     def applyOverrides(self, overrides):
         """Applies {key: (x, y, z, h)}, outer objects first so nested ones land correctly."""
         for key in sorted(overrides, key=lambda k: self.depths.get(k, 0)):
-            self.applyOverride(key, *overrides[key])
+            if key in self.nodes:
+                self.applyOverride(key, *overrides[key])
 
     def applyOverride(self, key, x, y, z, h, live=False):
         nodes = self.nodes.get(key)

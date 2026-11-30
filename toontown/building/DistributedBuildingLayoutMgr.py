@@ -3,6 +3,7 @@ from direct.distributed import DistributedObject
 
 from toontown.building import BuildingLayoutGlobals
 from toontown.building import BuildingLayoutView
+from toontown.building import CharacterRoutes
 
 
 class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
@@ -34,6 +35,12 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
             for key in view.getKeys():
                 view.resetBuilding(key, live=True)
             view.applyOverrides(self.getZoneOverrides(view.layoutZoneId))
+        for route in CharacterRoutes.getRoutes():
+            transform = self.getZoneOverrides(route.layoutZoneId).get(route.key)
+            if transform:
+                route.applyOverride(route.key, *transform)
+            else:
+                route.resetBuilding(route.key)
 
     def disable(self):
         if self.cr.buildingLayoutMgr is self:
@@ -61,8 +68,8 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
 
     def setOverride(self, layoutZoneId, key, x, y, z, h):
         self.overrides.setdefault(layoutZoneId, {})[key] = (x, y, z, h)
-        for view in BuildingLayoutView.getActiveViews(layoutZoneId):
-            view.applyOverride(key, x, y, z, h, live=True)
+        for target in self.__getTargets(layoutZoneId, key):
+            target.applyOverride(key, x, y, z, h, live=True)
         messenger.send(BuildingLayoutGlobals.OVERRIDE_CHANGED_EVENT, [layoutZoneId, key])
 
     def clearOverride(self, layoutZoneId, key):
@@ -70,9 +77,17 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
         zoneOverrides.pop(key, None)
         if not zoneOverrides:
             self.overrides.pop(layoutZoneId, None)
-        for view in BuildingLayoutView.getActiveViews(layoutZoneId):
-            view.resetBuilding(key, live=True)
+        for target in self.__getTargets(layoutZoneId, key):
+            target.resetBuilding(key, live=True)
         messenger.send(BuildingLayoutGlobals.OVERRIDE_CHANGED_EVENT, [layoutZoneId, key])
+
+    def __getTargets(self, layoutZoneId, key):
+        # Loaded streets/playgrounds holding this object, plus a character whose route it is.
+        targets = [view for view in BuildingLayoutView.getActiveViews(layoutZoneId) if view.hasBuilding(key)]
+        route = CharacterRoutes.getRoute(layoutZoneId, key)
+        if route:
+            targets.append(route)
+        return targets
 
     # Queries
 
@@ -106,3 +121,6 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
 
     def d_requestResetBuilding(self, layoutZoneId, key):
         self.sendUpdate('requestResetBuilding', [layoutZoneId, key])
+
+    def d_requestDropCog(self, suitId, x, y, z):
+        self.sendUpdate('requestDropCog', [suitId, x, y, z])

@@ -1611,6 +1611,7 @@ dclass DistributedBuildingLayoutMgr : DistributedObject {
   clearOverride(uint32, string) broadcast;
   requestMoveBuilding(uint32, string, float64, float64, float64, float64) airecv clsend;
   requestResetBuilding(uint32, string) airecv clsend;
+  requestDropCog(uint32, float64, float64, float64) airecv clsend;
 };
 
 dclass DistributedBuilding : DistributedObject {

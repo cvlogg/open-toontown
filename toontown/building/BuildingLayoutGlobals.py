@@ -44,6 +44,13 @@ UNMOVABLE_RE = re.compile(r'^(?:street_|fishing_spot)')
 MOVABLE_SEARCH_PATTERNS = ('**/*_DNARoot;+s', '**/npc_origin_*;+s', '**/npc_fisherman_origin_*;+s',
                            '**/party_person_*;+s')
 
+# Classic characters (Mickey, Goofy...) are moved by shifting their whole walking route.
+CHARACTER_KEY_PREFIX = 'cchar_'
+CHARACTER_KEY_RE = re.compile(r'^cchar_[A-Za-z]{1,40}$')
+
+# How many of the nearest suit path points to try when dropping a Cog.
+COG_DROP_POINT_TRIES = 8
+
 # Objects bigger than this (in feet) are terrain or whole-area models, not things to drag.
 MAX_MOVABLE_RADIUS = 200.0
 
@@ -102,6 +109,8 @@ def isMovableNodeName(name):
 def isValidKey(key):
     if not isinstance(key, str) or len(key) > MAX_KEY_LENGTH:
         return False
+    if CHARACTER_KEY_RE.match(key):
+        return True
     match = OBJECT_KEY_RE.match(key)
     if not match:
         return False

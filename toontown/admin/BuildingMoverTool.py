@@ -1,19 +1,28 @@
 """
-Admin tool: click a building, prop or NPC to select it, drag it along the ground to move it.
+Admin tool: click something to select it, drag it along the ground to move it.
 
-The drag is a local preview only. When the mouse button is released the
-final position goes to the AI's building layout manager, which checks the
-admin's access, saves it and broadcasts it to every client.
+What can be picked:
+  * buildings, props, tunnels, signs and NPC Toon spots (BuildingLayoutView),
+  * classic characters such as Mickey, whose whole walking route moves
+    (CharacterRoutes.CharacterRoute),
+  * street Cogs, which are dropped onto the nearest suit path point (CogTarget).
+
+For the first two the drag is a local preview. When the mouse button is
+released the final position goes to the AI's layout manager, which checks
+the admin's access, saves it and broadcasts it to every client. A Cog drag
+moves a marker; on release the AI replaces the Cog with one that flies in
+at the marker.
 """
 
 from panda3d.core import (CollisionHandlerQueue, CollisionNode, CollisionRay, CollisionTraverser, GeomNode,
-                          Plane, Point3, TextNode, Vec3)
+                          LineSegs, NodePath, Plane, Point3, Vec3)
 
 from direct.directnotify import DirectNotifyGlobal
 from direct.gui.DirectGui import DGG
 
 from toontown.admin.AdminMenu import AdminTool, isOverGui, makeButton, makeLabel
 from toontown.building import BuildingLayoutGlobals
+from toontown.building import CharacterRoutes
 
 SELECTED_COLOR_SCALE = (1.0, 0.85, 0.45, 1.0)
 DISABLED_COLOR_SCALE = (0.55, 0.55, 0.55, 1.0)
@@ -28,13 +37,74 @@ OVERHEAD_CAMERA = (Point3(0.0, -35.0, 85.0), Point3(0.0, -33.5, 82.5), Point3(0.
                    Point3(0.0, 1.5, -3.1), 1)
 
 
+class CogTarget:
+    """
+    A street Cog picked by the tool. It has the same calls as BuildingLayoutView,
+    but moves a ring marker instead of the Cog, since the Cog keeps walking
+    until the AI replaces it.
+    """
+    isCog = True
+
+    def __init__(self, suit, layoutZoneId):
+        self.suit = suit
+        self.layoutZoneId = layoutZoneId
+        self.root = render
+        self.key = 'Cog: %s' % suit.getName()
+        segs = LineSegs('cogDropMarker')
+        segs.setThickness(3)
+        segs.setColor(1, 0.3, 0.2, 1)
+        import math
+        for i in range(33):
+            angle = 2 * math.pi * i / 32
+            point = (3 * math.cos(angle), 3 * math.sin(angle), 0.2)
+            if i == 0:
+                segs.moveTo(*point)
+            else:
+                segs.drawTo(*point)
+        self.marker = render.attachNewNode(segs.create())
+        self.marker.setPos(suit.getPos(render))
+        self.marker.setLightOff()
+
+    def destroy(self):
+        self.marker.removeNode()
+        self.suit = None
+
+    def isValid(self):
+        return self.suit is not None and not self.suit.isEmpty() and self.suit.doId in base.cr.doId2do
+
+    def getNodePaths(self, key):
+        return [self.suit] if self.isValid() else []
+
+    def getTransform(self, key):
+        pos = self.marker.getPos(render)
+        return (pos[0], pos[1], pos[2], 0.0)
+
+    def getRootPos(self, key):
+        return self.marker.getPos(render)
+
+    def rootPointToFrame(self, key, point):
+        return Point3(point)
+
+    def applyOverride(self, key, x, y, z, h, live=False):
+        self.marker.setPos(render, x, y, z)
+        return True
+
+    def resetBuilding(self, key, live=False):
+        if self.isValid():
+            self.marker.setPos(self.suit.getPos(render))
+        return True
+
+
 class BuildingMoverTool(AdminTool):
     notify = DirectNotifyGlobal.directNotify.newCategory('BuildingMoverTool')
     name = 'Move objects'
 
     def __init__(self, menu):
         AdminTool.__init__(self, menu)
+        # The street or playground the local toon is in.
         self.view = None
+        # What the selection belongs to: self.view, a CharacterRoute or a CogTarget.
+        self.source = None
         self.selectedKey = None
         self.dragging = False
         self.dragOffset = Vec3(0)
@@ -96,12 +166,16 @@ class BuildingMoverTool(AdminTool):
         self.snapButton = makeButton(panel, '', self.__cycleSnap, (0.21, 0, -0.56))
         self.cameraButton = makeButton(panel, 'Overhead camera', self.__toggleOverhead, (0.61, 0, -0.56))
         self.helpLabel = makeLabel(
-            panel, 'Click a building, prop or NPC to select it, then drag it along the ground. '
-                   'The mouse wheel turns it. Moves save when you let go.',
+            panel, 'Click a building, prop, NPC, character or Cog, then drag it along the ground. '
+                   'The mouse wheel turns it. Moves save when you let go. '
+                   'Characters move their whole walking route; Cogs drop in at the nearest path point.',
             (0.04, 0, -0.68), scale=0.032, wordwrap=24)
         self.widgets = [self.selectedLabel, self.positionLabel, self.statusLabel, self.rotateLeftButton,
                         self.rotateRightButton, self.undoButton, self.resetButton, self.snapButton,
                         self.cameraButton, self.helpLabel]
+
+    def __isCog(self):
+        return getattr(self.source, 'isCog', False)
 
     def __updateLabels(self):
         if not self.widgets:
@@ -110,9 +184,11 @@ class BuildingMoverTool(AdminTool):
             self.selectedLabel['text'] = "Objects can't be moved here."
         elif self.selectedKey is None:
             self.selectedLabel['text'] = 'Nothing selected.'
+        elif CharacterRoutes.getRoute(self.view.layoutZoneId, self.selectedKey) is self.source:
+            self.selectedLabel['text'] = '%s (whole route)' % self.selectedKey
         else:
             self.selectedLabel['text'] = self.selectedKey
-        transform = self.view.getTransform(self.selectedKey) if self.view and self.selectedKey else None
+        transform = self.source.getTransform(self.selectedKey) if self.source and self.selectedKey else None
         if transform:
             x, y, z, h = transform
             self.positionLabel['text'] = 'x %.1f   y %.1f   z %.1f   h %.0f' % (x, y, z, h)
@@ -121,10 +197,10 @@ class BuildingMoverTool(AdminTool):
         snap = SNAP_STEPS[self.snapIndex]
         self.snapButton['text'] = 'Snap: %d ft' % snap if snap else 'Snap: off'
         self.cameraButton['text'] = 'Normal camera' if self.overhead else 'Overhead camera'
-        hasSelection = self.selectedKey is not None
+        canTurn = self.selectedKey is not None and not self.__isCog()
         for button in (self.rotateLeftButton, self.rotateRightButton, self.resetButton):
-            button['state'] = DGG.NORMAL if hasSelection else DGG.DISABLED
-            button.setColorScale(*((1, 1, 1, 1) if hasSelection else DISABLED_COLOR_SCALE))
+            button['state'] = DGG.NORMAL if canTurn else DGG.DISABLED
+            button.setColorScale(*((1, 1, 1, 1) if canTurn else DISABLED_COLOR_SCALE))
         self.undoButton['state'] = DGG.NORMAL if self.undoStack else DGG.DISABLED
         self.undoButton.setColorScale(*((1, 1, 1, 1) if self.undoStack else DISABLED_COLOR_SCALE))
 
@@ -145,57 +221,85 @@ class BuildingMoverTool(AdminTool):
         self.pickerNP = base.cam.attachNewNode(pickerNode)
         self.traverser.addCollider(self.pickerNP, self.pickerQueue)
 
-    def __pickBuilding(self):
+    def __pick(self):
+        """Returns (source, key) for what is under the mouse, or (None, None)."""
         if not self.view or not base.mouseWatcherNode.hasMouse():
-            return None
+            return None, None
         self.pickerRay.setFromLens(base.camNode, base.mouseWatcherNode.getMouse())
         self.pickerQueue.clearEntries()
-        self.traverser.traverse(self.view.root)
+        self.traverser.traverse(render)
         self.pickerQueue.sortEntries()
         for i in range(self.pickerQueue.getNumEntries()):
-            entry = self.pickerQueue.getEntry(i)
-            key = self.view.findKeyForNodePath(entry.getIntoNodePath())
+            hit = self.pickerQueue.getEntry(i).getIntoNodePath()
+            if hit.isHidden() or hit.isStashed():
+                continue
+            key = self.view.findKeyForNodePath(hit)
             if key is not None:
-                return key
-            # The first thing hit that isn't a building (a tree, the ground) blocks the click.
-            return None
+                return self.view, key
+            route = CharacterRoutes.findRouteForNodePath(hit)
+            if route is not None and route.layoutZoneId == self.view.layoutZoneId:
+                return route, route.key
+            suit = self.__findSuit(hit)
+            if suit is not None:
+                target = CogTarget(suit, self.view.layoutZoneId)
+                return target, target.key
+            # The first visible thing hit that can't move (the ground, a toon) blocks the click.
+            return None, None
+        return None, None
+
+    def __findSuit(self, nodePath):
+        from toontown.suit.DistributedSuit import DistributedSuit
+        suitKeys = {}
+        for do in base.cr.doId2do.values():
+            if isinstance(do, DistributedSuit) and not do.isEmpty():
+                suitKeys[do.getKey()] = do
+        np = NodePath(nodePath)
+        while not np.isEmpty():
+            suit = suitKeys.get(np.getKey())
+            if suit is not None:
+                return suit
+            np = np.getParent()
         return None
 
     def __mouseGroundPoint(self, z):
-        """Where the mouse ray meets the horizontal plane at height z, in the view root's space."""
+        """Where the mouse ray meets the horizontal plane at height z, in the source root's space."""
         if not base.mouseWatcherNode.hasMouse():
             return None
         nearPoint, farPoint = Point3(), Point3()
         if not base.camLens.extrude(base.mouseWatcherNode.getMouse(), nearPoint, farPoint):
             return None
-        root = self.view.root
+        root = self.source.root
         nearPoint = root.getRelativePoint(base.cam, nearPoint)
         farPoint = root.getRelativePoint(base.cam, farPoint)
         hit = Point3()
         if not Plane(Vec3(0, 0, 1), Point3(0, 0, z)).intersectsLine(hit, nearPoint, farPoint):
             return None
-        # Ignore hits behind the camera or near the horizon, where a tiny mouse move flings the building.
+        # Ignore hits behind the camera or near the horizon, where a tiny mouse move flings the object.
         if (hit - nearPoint).dot(farPoint - nearPoint) <= 0 or (hit - nearPoint).length() > MAX_DRAG_DISTANCE:
             return None
         return hit
 
     # Selection
 
-    def __select(self, key):
-        if key == self.selectedKey:
+    def __select(self, source, key):
+        if source is self.source and key == self.selectedKey:
             return
         self.__deselect()
+        self.source = source
         self.selectedKey = key
-        for np in self.view.getNodePaths(key):
+        for np in source.getNodePaths(key):
             np.setColorScale(*SELECTED_COLOR_SCALE)
         self.__setStatus('')
         self.__updateLabels()
 
     def __deselect(self):
-        if self.selectedKey is not None and self.view:
-            for np in self.view.getNodePaths(self.selectedKey):
+        if self.selectedKey is not None and self.source:
+            for np in self.source.getNodePaths(self.selectedKey):
                 if not np.isEmpty():
                     np.clearColorScale()
+            if self.__isCog():
+                self.source.destroy()
+        self.source = None
         self.selectedKey = None
         self.__updateLabels()
 
@@ -204,41 +308,41 @@ class BuildingMoverTool(AdminTool):
     def __handleMouseDown(self):
         if isOverGui() or not self.view:
             return
-        key = self.__pickBuilding()
+        source, key = self.__pick()
         if key is None:
             self.__deselect()
             return
-        self.__select(key)
+        self.__select(source, key)
         self.__startDrag()
 
     def __handleMouseUp(self):
         self.__stopDrag(send=True)
 
     def __startDrag(self):
-        # Dragging happens on a horizontal plane through the object, in the DNA root's space;
+        # Dragging happens on a horizontal plane through the object, in the root's space;
         # each frame the point is converted into the object's own frame (see BuildingLayoutView).
-        rootPos = self.view.getRootPos(self.selectedKey)
+        rootPos = self.source.getRootPos(self.selectedKey)
         hit = self.__mouseGroundPoint(rootPos[2])
         if hit is None:
             return
         self.dragging = True
         self.dragZ = rootPos[2]
-        self.dragStart = self.view.getTransform(self.selectedKey)
+        self.dragStart = self.source.getTransform(self.selectedKey)
         self.dragOffset = rootPos - hit
         taskMgr.add(self.__dragTask, self.__taskName('drag'))
 
     def __dragTask(self, task):
-        if not self.dragging or not self.view or self.selectedKey is None:
+        if not self.dragging or not self.source or self.selectedKey is None:
             return task.done
         hit = self.__mouseGroundPoint(self.dragZ)
         if hit is not None:
-            local = self.view.rootPointToFrame(self.selectedKey, hit + self.dragOffset)
+            local = self.source.rootPointToFrame(self.selectedKey, hit + self.dragOffset)
             x, y, z = local[0], local[1], self.dragStart[2]
             snap = SNAP_STEPS[self.snapIndex]
             if snap:
                 x, y = round(x / snap) * snap, round(y / snap) * snap
-            h = self.view.getTransform(self.selectedKey)[3]
-            self.view.applyOverride(self.selectedKey, x, y, z, h)
+            h = self.source.getTransform(self.selectedKey)[3]
+            self.source.applyOverride(self.selectedKey, x, y, z, h)
             self.__updateLabels()
         return task.cont
 
@@ -247,70 +351,84 @@ class BuildingMoverTool(AdminTool):
             return
         self.dragging = False
         taskMgr.remove(self.__taskName('drag'))
-        if not send or not self.view or self.selectedKey is None:
+        if not send or not self.source or self.selectedKey is None:
             return
-        transform = self.view.getTransform(self.selectedKey)
+        transform = self.source.getTransform(self.selectedKey)
         if self.__samePlace(transform, self.dragStart):
             return
-        self.__requestMove(self.selectedKey, transform, self.dragStart)
+        if self.__isCog():
+            self.__dropCog(transform)
+        else:
+            self.__requestMove(self.selectedKey, transform, self.dragStart)
 
     # Actions
 
-    def __rotateSelected(self, degrees):
-        if self.selectedKey is None or not self.view:
+    def __dropCog(self, transform):
+        mgr = base.cr.buildingLayoutMgr
+        if not mgr or not mgr.canEdit() or not self.source.isValid():
+            self.__setStatus("You can't move that Cog.")
             return
-        before = self.view.getTransform(self.selectedKey)
+        mgr.d_requestDropCog(self.source.suit.doId, transform[0], transform[1], transform[2])
+        self.__setStatus('Dropping the Cog in at the nearest path point...')
+        self.__deselect()
+
+    def __rotateSelected(self, degrees):
+        if self.selectedKey is None or not self.source or self.__isCog():
+            return
+        before = self.source.getTransform(self.selectedKey)
         x, y, z, h = before
         after = (x, y, z, BuildingLayoutGlobals.normalizeHeading(h + degrees))
-        self.view.applyOverride(self.selectedKey, *after)
+        self.source.applyOverride(self.selectedKey, *after)
         if not self.dragging:
             self.__requestMove(self.selectedKey, after, before)
         self.__updateLabels()
 
     def __requestMove(self, key, transform, previous):
         mgr = base.cr.buildingLayoutMgr
+        layoutZoneId = self.source.layoutZoneId
         if not mgr or not mgr.canEdit():
             self.__setStatus("You don't have access to move objects.")
-            self.view.applyOverride(key, *previous)
+            self.source.applyOverride(key, *previous)
             self.__updateLabels()
             return
-        wasMoved = key in mgr.getZoneOverrides(self.view.layoutZoneId)
-        self.undoStack.append((self.view.layoutZoneId, key, previous if wasMoved else None, previous))
+        wasMoved = key in mgr.getZoneOverrides(layoutZoneId)
+        self.undoStack.append((layoutZoneId, key, previous if wasMoved else None))
         del self.undoStack[:-UNDO_LIMIT]
-        mgr.d_requestMoveBuilding(self.view.layoutZoneId, key, *transform)
-        self.__expectConfirmation(key)
+        mgr.d_requestMoveBuilding(layoutZoneId, key, *transform)
+        self.__expectConfirmation(self.source, key)
         self.__setStatus('Saving...')
         self.__updateLabels()
 
-    def __expectConfirmation(self, key):
+    def __expectConfirmation(self, source, key):
         # The AI answers an accepted request with a broadcast. If none comes, it was
-        # rejected, so put the building back where the server says it is.
+        # rejected, so put the object back where the server says it is.
         taskMgr.remove(self.__taskName('confirm'))
-        taskMgr.doMethodLater(3.0, self.__confirmTimeout, self.__taskName('confirm'), extraArgs=[key])
+        taskMgr.doMethodLater(3.0, self.__confirmTimeout, self.__taskName('confirm'), extraArgs=[source, key])
 
-    def __confirmTimeout(self, key):
-        if not self.view:
-            return
+    def __confirmTimeout(self, source, key):
         mgr = base.cr.buildingLayoutMgr
-        transform = mgr.getZoneOverrides(self.view.layoutZoneId).get(key) if mgr else None
+        if not mgr or source is None or source.root is None:
+            return
+        transform = mgr.getZoneOverrides(source.layoutZoneId).get(key)
         if transform:
-            self.view.applyOverride(key, *transform)
+            source.applyOverride(key, *transform)
         else:
-            self.view.resetBuilding(key)
+            source.resetBuilding(key)
         self.__setStatus("The server didn't accept that change.")
         self.__updateLabels()
 
     def __resetSelected(self):
         mgr = base.cr.buildingLayoutMgr
-        if self.selectedKey is None or not mgr or not self.view:
+        if self.selectedKey is None or not mgr or not self.source or self.__isCog():
             return
-        if self.selectedKey not in mgr.getZoneOverrides(self.view.layoutZoneId):
-            self.__setStatus('This is already where the DNA file has it.')
+        layoutZoneId = self.source.layoutZoneId
+        if self.selectedKey not in mgr.getZoneOverrides(layoutZoneId):
+            self.__setStatus('This is already where it started.')
             return
-        before = self.view.getTransform(self.selectedKey)
-        self.undoStack.append((self.view.layoutZoneId, self.selectedKey, before, before))
-        mgr.d_requestResetBuilding(self.view.layoutZoneId, self.selectedKey)
-        self.__expectConfirmation(self.selectedKey)
+        before = self.source.getTransform(self.selectedKey)
+        self.undoStack.append((layoutZoneId, self.selectedKey, before))
+        mgr.d_requestResetBuilding(layoutZoneId, self.selectedKey)
+        self.__expectConfirmation(self.source, self.selectedKey)
         self.__setStatus('Resetting...')
         self.__updateLabels()
 
@@ -318,17 +436,19 @@ class BuildingMoverTool(AdminTool):
         mgr = base.cr.buildingLayoutMgr
         if not self.undoStack or not mgr:
             return
-        layoutZoneId, key, savedTransform, _ = self.undoStack.pop()
+        layoutZoneId, key, savedTransform = self.undoStack.pop()
         if not self.view or layoutZoneId != self.view.layoutZoneId:
             self.__setStatus('That move was in another area.')
             self.__updateLabels()
             return
+        source = self.view if self.view.hasBuilding(key) else CharacterRoutes.getRoute(layoutZoneId, key)
         if savedTransform is None:
             mgr.d_requestResetBuilding(layoutZoneId, key)
         else:
             mgr.d_requestMoveBuilding(layoutZoneId, key, *savedTransform)
-        self.__expectConfirmation(key)
-        self.__select(key)
+        if source is not None:
+            self.__expectConfirmation(source, key)
+            self.__select(source, key)
         self.__setStatus('Undoing...')
         self.__updateLabels()
 
@@ -359,11 +479,12 @@ class BuildingMoverTool(AdminTool):
     def __watchZoneTask(self, task):
         mgr = base.cr.buildingLayoutMgr
         view = mgr.getCurrentView() if mgr else None
-        if view is not self.view:
+        lost = self.__isCog() and not self.source.isValid()
+        if view is not self.view or lost:
             self.__stopDrag(send=False)
             self.__deselect()
             self.view = view
-            self.__setStatus('')
+            self.__setStatus('That Cog is gone.' if lost else '')
             self.__updateLabels()
         return task.cont
 
