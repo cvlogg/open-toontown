@@ -60,6 +60,12 @@ COG_DEPTS = {'bossbot': 'c', 'lawbot': 'l', 'cashbot': 'm', 'sellbot': 's'}
 EFFECT_DROP = 'drop'
 EFFECT_GIANT = 'giant'
 EFFECT_BEAN_RAIN = 'beanRain'
+# Played on a street Cog (the avId is the Cog's doId): its defeated animation, gears and explosion.
+EFFECT_COG_DEATH = 'cogDeath'
+# How long the AI keeps a destroyed Cog around so every client can finish its defeated animation.
+COG_DEATH_TIME = 7.5
+# How far away a Cog may be for the Fun tab's "nearby" option, in feet.
+NEARBY_COG_DISTANCE = 120.0
 
 # Keys in a toon's state (DistributedAdminFunMgr.setToonStates).
 STATE_SIZE = 'size'

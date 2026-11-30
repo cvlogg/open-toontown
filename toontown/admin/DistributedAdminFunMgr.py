@@ -76,6 +76,14 @@ class DistributedAdminFunMgr(DistributedObject):
         toon = self.cr.doId2do.get(avId)
         if toon is None or toon.isEmpty() or toon.isHidden():
             return
+        if effect == FunGlobals.EFFECT_COG_DEATH:
+            try:
+                FunEffects.cogDeath(toon)
+            except Exception:
+                self.notify.warning('Cog death effect failed.')
+                import traceback
+                traceback.print_exc()
+            return
         try:
             args = json.loads(data) if data else {}
         except ValueError:

@@ -386,3 +386,64 @@ def beanRain(toon, count=40, radius=18.0, time=4.0):
                 bean.removeNode()
 
     _track(Parallel(*parts), cleanup)
+
+
+def cogDeath(suit):
+    """
+    A street Cog's defeated animation, as in battle: it spins, sputters gears and
+    blows up. The AI removes the Cog itself once this is done.
+    """
+    from direct.interval.IntervalGlobal import ActorInterval, ParticleInterval
+    from toontown.battle import BattleParticles, MovieUtil
+    try:
+        suit.stopPathNow()
+    except Exception:
+        pass
+    pos = suit.getPos(render)
+    hpr = suit.getHpr(render)
+    deathSuit = suit.getLoseActor()
+    MovieUtil.insertDeathSuit(suit, deathSuit)
+    deathSuit.setPos(render, pos)
+    deathSuit.setHpr(render, hpr)
+    parts = [ActorInterval(deathSuit, 'lose', duration=MovieUtil.SUIT_LOSE_DURATION)]
+    try:
+        spinningSound = loader.loadSfx('phase_3.5/audio/sfx/Cog_Death.ogg')
+        deathSound = loader.loadSfx('phase_3.5/audio/sfx/ENC_cogfall_apart.ogg')
+        parts.append(Sequence(Wait(0.8),
+                              SoundInterval(spinningSound, duration=1.2, startTime=1.5, volume=0.2, node=deathSuit),
+                              SoundInterval(spinningSound, duration=3.0, startTime=0.6, volume=0.8, node=deathSuit),
+                              SoundInterval(deathSound, volume=0.32, node=deathSuit)))
+    except Exception:
+        notify.warning('Could not load the Cog death sounds.')
+    try:
+        BattleParticles.loadParticles()
+        gearPoint = Point3(pos[0], pos[1], pos[2] + getattr(suit, 'height', 5.0) - 0.2)
+        smallGears = BattleParticles.createParticleEffect(file='gearExplosionSmall')
+        singleGear = BattleParticles.createParticleEffect('GearExplosion', numParticles=1)
+        smallGearExplosion = BattleParticles.createParticleEffect('GearExplosion', numParticles=10)
+        bigGearExplosion = BattleParticles.createParticleEffect('BigGearExplosion', numParticles=30)
+        for effect in (smallGears, singleGear, smallGearExplosion, bigGearExplosion):
+            effect.setPos(gearPoint)
+            effect.setDepthWrite(False)
+        parts.append(Sequence(Wait(2.1), ParticleInterval(smallGears, render, worldRelative=0, duration=4.3,
+                                                          cleanup=True)))
+        parts.append(Sequence(Wait(0.7), ParticleInterval(singleGear, render, worldRelative=0, duration=5.7,
+                                                          cleanup=True)))
+        parts.append(Sequence(Wait(5.2), ParticleInterval(smallGearExplosion, render, worldRelative=0,
+                                                          duration=1.2, cleanup=True)))
+        parts.append(Sequence(Wait(5.4), ParticleInterval(bigGearExplosion, render, worldRelative=0,
+                                                          duration=1.0, cleanup=True)))
+        parts.append(Sequence(Wait(5.4), MovieUtil.createKapowExplosionTrack(render, explosionPoint=gearPoint)))
+    except Exception:
+        notify.warning('Could not load the Cog death particles.')
+
+    def cleanup():
+        if deathSuit is not None and not deathSuit.isEmpty():
+            deathSuit.detachNode()
+        try:
+            if not suit.isEmpty():
+                suit.cleanupLoseActor()
+        except Exception:
+            pass
+
+    _track(Parallel(*parts), cleanup)

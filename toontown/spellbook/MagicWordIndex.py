@@ -1395,6 +1395,52 @@ class CogSuit(MagicWord):
         return "{0} is {1}.".format(toon.getName(), "a Toon again" if index == -1 else "now a Cog")
 
 
+class DestroyCogs(MagicWord):
+    aliases = ["destroycog", "killcogs", "defeatcogs"]
+    desc = "Defeats street Cogs where they stand, with their defeated animation: all (every Cog on your " \
+           "street) or Cog ids separated by commas. The admin menu's Fun tab finds the nearest ones for you."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("cogs", str, False, "all")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.hood import ZoneUtil
+        from toontown.suit.DistributedSuitAI import DistributedSuitAI
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        text = args[0].strip().lower()
+        if text == "all":
+            branchZone = ZoneUtil.getBranchZone(toon.zoneId)
+            suits = [do for do in list(self.air.doId2do.values())
+                     if isinstance(do, DistributedSuitAI) and do.sp and do.sp.zoneId == branchZone]
+        else:
+            suits = []
+            for part in text.replace(" ", ",").split(","):
+                if part.isdigit():
+                    suit = self.air.doId2do.get(int(part))
+                    if suit is not None:
+                        suits.append(suit)
+        if not suits:
+            return "There are no Cogs to destroy here."
+        destroyed = 0
+        lastError = None
+        for suit in suits:
+            error = mgr.destroyCog(suit)
+            if error:
+                lastError = error
+            else:
+                destroyed += 1
+        if not destroyed:
+            return lastError or "No Cogs could be destroyed."
+        skipped = len(suits) - destroyed
+        result = "Destroyed {0} Cog{1}.".format(destroyed, "" if destroyed == 1 else "s")
+        if skipped:
+            result += " {0} were busy in battles or flying.".format(skipped)
+        return result
+
+
 class Summon(MagicWord):
     aliases = ["bring", "tptome"]
     desc = "Teleports the target to you. Use it on the zone or server to bring everyone."

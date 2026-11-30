@@ -85,13 +85,40 @@ class Action:
     def getWord(self):
         option = self.getOption()
         value = option[1] if option else ''
-        word = self.word.replace('{block}', '{{block}}').format(value)
+        word = self.word.replace('{block}', '{{block}}').replace('{cogs}', '{{cogs}}').format(value)
+        if '{cogs}' in word:
+            option = self.getOption()[0]
+            ids = 'all' if option == 'street' else _cogIds(option)
+            if not ids:
+                return None
+            word = word.replace('{cogs}', ids)
         if '{block}' in word:
             block = _nearestBlock()
             if not block and self.needsBlock:
                 return None
             word = word.replace('{block}', str(block))
         return word
+
+
+def _cogIds(which):
+    """Comma-separated doIds of walking street Cogs: the nearest one, or every one nearby. '' if none."""
+    from toontown.admin import FunGlobals
+    try:
+        from toontown.suit.DistributedSuit import DistributedSuit
+    except Exception:
+        return ''
+    here = base.localAvatar.getPos(render)
+    found = []
+    for do in list(base.cr.doId2do.values()):
+        if isinstance(do, DistributedSuit) and getattr(do, 'pathState', 1) == 1 and not do.isEmpty():
+            dist = (do.getPos(render) - here).length()
+            found.append((dist, do.doId))
+    found.sort()
+    if which == 'nearest':
+        found = found[:1]
+    else:
+        found = [f for f in found if f[0] <= FunGlobals.NEARBY_COG_DISTANCE]
+    return ','.join(str(doId) for dist, doId in found)
 
 
 def _opts(*names):
@@ -122,6 +149,8 @@ def _makeCategories():
             Action('Fireworks', 'fireworks {0}', _opts('newyear', 'summer', 'combo'), targeted=False),
         ]),
         ('Cogs', [
+            Action('Destroy Cogs', 'destroyCogs {cogs}', _opts('nearest', 'nearby', 'street'),
+                   targeted=False),
             Action('Invasion', 'invasion {0}', cogOptions, targeted=False),
             Action('Cog building', 'cogBuilding {0} 0 {block}', [('random', 'random')] + depts, targeted=False),
             Action('Free building', 'reclaimBuilding {0}', [('nearest', '{block}'), ('all', '0')],
@@ -281,7 +310,10 @@ class FunTool(AdminTool):
     def run(self, action):
         word = action.getWord()
         if word is None:
-            self.setStatus('Stand near a building on a street first.')
+            if '{cogs}' in action.word:
+                self.setStatus('There are no walking Cogs near you.')
+            else:
+                self.setStatus('Stand near a building on a street first.')
             return
         self.sendWord(word, action.targeted)
 
