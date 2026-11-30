@@ -352,6 +352,8 @@ def toggleFly():
         walker.setWalkSpeed(OTPGlobals.ToonForwardSpeed * 1.5, OTPGlobals.ToonJumpForce,
                             OTPGlobals.ToonReverseSpeed * 1.5, OTPGlobals.ToonRotateSpeed)
         cm.add(walker, FLY_CONTROLS)
+    # DevWalker moves avatarNodePath, which only initializeCollisions sets (it has no collisions to set up).
+    cm.get(FLY_CONTROLS).avatarNodePath = av
     _flyTokens.append(inputState.watch('levitateUp', 'space', 'space-up'))
     _flyTokens.append(inputState.watch('levitateDown', 'shift', 'shift-up'))
     cm.use(FLY_CONTROLS, av)
