@@ -33,7 +33,7 @@ class BuildingLayoutView:
         self.root = root
         # {key: [NodePath, ...]}; landmarks have a "tb" and an "sb" node under one key.
         self.nodes = {}
-        # {NodePath.getKey(): key}, for finding which object a clicked node belongs to.
+        # {PandaNode: key}, for finding which object a clicked node belongs to.
         self.nodeKeys = {}
         # {NodePath: frame NodePath} and {key: nesting depth}.
         self.frames = {}
@@ -41,8 +41,7 @@ class BuildingLayoutView:
         # {NodePath: TransformState relative to its frame}, the DNA position, used for resets.
         self.originals = {}
         # {NodePath: (mover NodePath, object transform relative to the mover)}.
-        # The mover is the node we set transforms on: the object itself, or,
-        # in flattened playgrounds, a preserved ModelNode inserted above it.
+        # The mover is the node we set transforms on; today it is always the object itself.
         self.movers = {}
         self.__index([root] + list(extraRoots), preserveTransforms)
         _activeViews.append(self)
@@ -63,7 +62,57 @@ class BuildingLayoutView:
 
     # Indexing
 
+    @staticmethod
+    def __isCandidate(np):
+        if not BuildingLayoutGlobals.isMovableNodeName(np.getName()):
+            return False
+        bounds = np.getBounds()
+        # Terrain and whole-area models: clicking the ground must not grab them.
+        return bounds.isEmpty() or bounds.getRadius() <= BuildingLayoutGlobals.MAX_MOVABLE_RADIUS
+
+    def __makeModelNodes(self, roots):
+        # flattenMedium removes plain PandaNodes and bakes their transforms into the geometry,
+        # which would leave nothing to move. Swap every movable plain node for a ModelNode with
+        # the same name, state, tags and children, so it survives flattening and can be preserved.
+        for root in roots:
+            for pattern in BuildingLayoutGlobals.MOVABLE_SEARCH_PATTERNS:
+                while True:
+                    target = None
+                    npc = root.findAllMatches(pattern)
+                    for i in range(npc.getNumPaths()):
+                        np = npc.getPath(i)
+                        if not np.node().isOfType(ModelNode.getClassType()) and self.__isCandidate(np):
+                            target = np
+                            break
+                    if target is None:
+                        break
+                    self.__replaceWithModelNode(target)
+
+    @staticmethod
+    def __replaceWithModelNode(np):
+        old = np.node()
+        stashed = np.isStashed()
+        if stashed:
+            np.unstash()
+        new = np.getParent().attachNewNode(ModelNode(old.getName()), np.getSort())
+        new.setTransform(np.getTransform())
+        new.setState(np.getState())
+        new.node().setEffects(old.getEffects())
+        for key in old.getTagKeys():
+            new.setTag(key, old.getTag(key))
+        stashedChildren = np.getStashedChildren()
+        for i in range(stashedChildren.getNumPaths()):
+            child = stashedChildren.getPath(i)
+            child.reparentTo(new)
+            child.stash()
+        np.getChildren().reparentTo(new)
+        np.removeNode()
+        if stashed:
+            new.stash()
+
     def __index(self, roots, preserveTransforms):
+        if preserveTransforms:
+            self.__makeModelNodes(roots)
         counts = {}
         found = []
         for root in roots:
@@ -72,11 +121,7 @@ class BuildingLayoutView:
                 for i in range(npc.getNumPaths()):
                     np = npc.getPath(i)
                     name = np.getName()
-                    if np.getKey() in self.nodeKeys or not BuildingLayoutGlobals.isMovableNodeName(name):
-                        continue
-                    bounds = np.getBounds()
-                    if not bounds.isEmpty() and bounds.getRadius() > BuildingLayoutGlobals.MAX_MOVABLE_RADIUS:
-                        # Terrain and whole-area models: clicking the ground must not grab them.
+                    if np.node() in self.nodeKeys or not self.__isCandidate(np):
                         continue
                     count = counts.get(name, 0)
                     counts[name] = count + 1
@@ -84,14 +129,14 @@ class BuildingLayoutView:
                     if count:
                         key = '%s#%d' % (key, count)
                     self.nodes.setdefault(key, []).append(np)
-                    self.nodeKeys[np.getKey()] = key
+                    self.nodeKeys[np.node()] = key
                     found.append((key, np))
 
         for key, np in found:
             frame, depth = self.root, 0
             parent = np.getParent()
             while not parent.isEmpty():
-                if parent.getKey() in self.nodeKeys:
+                if parent.node() in self.nodeKeys:
                     if depth == 0:
                         frame = parent
                     depth += 1
@@ -101,18 +146,11 @@ class BuildingLayoutView:
             self.originals[np] = np.getTransform(frame)
 
         for key, np in found:
-            mover, local = np, TransformState.makeIdentity()
-            if preserveTransforms:
+            if preserveTransforms and np.node().isOfType(ModelNode.getClassType()):
                 # Keep flattenMedium from baking the object's placement into its parent,
                 # so it can still be moved live after the playground is flattened.
-                if np.node().isOfType(ModelNode.getClassType()):
-                    np.node().setPreserveTransform(ModelNode.PTLocal)
-                else:
-                    mover = np.getParent().attachNewNode(ModelNode(np.getName() + '-mover'))
-                    mover.node().setPreserveTransform(ModelNode.PTLocal)
-                    local = np.getTransform()
-                    np.reparentTo(mover)
-            self.movers[np] = (mover, local)
+                np.node().setPreserveTransform(ModelNode.PTLocal)
+            self.movers[np] = (np, TransformState.makeIdentity())
 
     # Queries
 
@@ -135,7 +173,7 @@ class BuildingLayoutView:
         """Returns the key of the innermost movable object that nodePath is part of, or None."""
         np = NodePath(nodePath)
         while not np.isEmpty():
-            key = self.nodeKeys.get(np.getKey())
+            key = self.nodeKeys.get(np.node())
             if key is not None:
                 return key
             np = np.getParent()

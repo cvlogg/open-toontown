@@ -252,10 +252,10 @@ class BuildingMoverTool(AdminTool):
         suitKeys = {}
         for do in base.cr.doId2do.values():
             if isinstance(do, DistributedSuit) and not do.isEmpty():
-                suitKeys[do.getKey()] = do
+                suitKeys[do.node()] = do
         np = NodePath(nodePath)
         while not np.isEmpty():
-            suit = suitKeys.get(np.getKey())
+            suit = suitKeys.get(np.node())
             if suit is not None:
                 return suit
             np = np.getParent()

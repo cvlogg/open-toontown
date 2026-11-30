@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import traceback
 
 from panda3d.core import ConfigVariableString, Point3
 
@@ -68,7 +69,12 @@ class DistributedBuildingLayoutMgrAI(DistributedObjectAI):
         avId = self.air.getAvatarIdFromSender()
         if not self.__checkAccess(avId, 'requestDropCog'):
             return
-        result = self.dropCog(suitId, x, y, z)
+        try:
+            result = self.dropCog(suitId, x, y, z)
+        except Exception:
+            # An admin tool must never take the district down.
+            self.notify.warning('requestDropCog failed:\n%s' % traceback.format_exc())
+            return
         if result:
             self.notify.info('requestDropCog from %s: %s' % (avId, result))
 
@@ -96,6 +102,9 @@ class DistributedBuildingLayoutMgrAI(DistributedObjectAI):
             newSuit = sp.createNewSuit([], [point], suitLevel=suit.getActualLevel(), suitName=suit.dna.name,
                                        skelecog=suit.isSkelecog, revives=suit.getSkeleRevives())
             if newSuit:
+                # Stop the old Cog's walk first: removeSuit only requests the delete, and its
+                # pending move task would otherwise run with no suit planner and crash the AI.
+                suit.stopTasks()
                 sp.removeSuit(suit)
                 return None
         return 'No free suit path point near there.'

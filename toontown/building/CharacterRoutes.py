@@ -41,7 +41,7 @@ def findRouteForNodePath(nodePath):
     np = NodePath(nodePath)
     while not np.isEmpty():
         for route in _routes.values():
-            if route.node.getKey() == np.getKey():
+            if not route.node.isEmpty() and route.node.node() == np.node():
                 return route
         np = np.getParent()
     return None
