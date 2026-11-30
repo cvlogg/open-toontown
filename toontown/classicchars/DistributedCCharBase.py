@@ -90,6 +90,10 @@ class DistributedCCharBase(DistributedChar.DistributedChar):
         try:
             self.DistributedCCharBase_deleted
         except:
+            route = getattr(self, 'characterRoute', None)
+            if route:
+                route.destroy()
+                self.characterRoute = None
             self.setParent(NodePath('Temp'))
             self.DistributedCCharBase_deleted = 1
             self.__deleteCollisions()
@@ -103,6 +107,7 @@ class DistributedCCharBase(DistributedChar.DistributedChar):
             self.setPos(CCharPaths.getNodePos(CCharPaths.startNode, CCharPaths.getPaths(diffPath, self.getCCLocation())))
         self.setHpr(0, 0, 0)
         self.setParent(ToontownGlobals.SPRender)
+        self.routePathName = diffPath if diffPath != None else self.getName()
         self.startBlink()
         self.startEarTask()
         self.chatTrack = Sequence()
@@ -110,6 +115,14 @@ class DistributedCCharBase(DistributedChar.DistributedChar):
         self.acceptOnce('enter' + self.cSphereNode.getName(), self.__handleCollisionSphereEnter)
         self.accept('exitSafeZone', self.__handleExitSafeZone)
         return
+
+    def announceGenerate(self):
+        DistributedChar.DistributedChar.announceGenerate(self)
+        # Put the character under a route node so admins can move its whole route.
+        # zoneId is only known from here on.
+        from toontown.building.CharacterRoutes import CharacterRoute
+        startPos = CCharPaths.getNodePos(CCharPaths.startNode, CCharPaths.getPaths(self.routePathName, self.getCCLocation()))
+        self.characterRoute = CharacterRoute(self, startPos)
 
     def __handleExitSafeZone(self):
         self.__handleCollisionSphereExit(None)

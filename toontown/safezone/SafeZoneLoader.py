@@ -2,6 +2,8 @@ from panda3d.core import *
 from toontown.toonbase.ToonBaseGlobal import *
 from toontown.distributed.ToontownMsgTypes import *
 from toontown.hood import ZoneUtil
+from toontown.building import BuildingLayoutGlobals
+from toontown.building.BuildingLayoutView import BuildingLayoutView
 from direct.directnotify import DirectNotifyGlobal
 from toontown.hood import Place
 from direct.showbase import DirectObject
@@ -44,6 +46,9 @@ class SafeZoneLoader(StateData.StateData):
     def unload(self):
         self.parentFSMState.removeChild(self.fsm)
         del self.parentFSMState
+        if getattr(self, 'buildingLayoutView', None):
+            self.buildingLayoutView.destroy()
+            self.buildingLayoutView = None
         self.geom.removeNode()
         del self.geom
         del self.fsm
@@ -87,6 +92,11 @@ class SafeZoneLoader(StateData.StateData):
             np.setTag('transformIndex', repr(i))
             self.holidayPropTransforms[i] = np.getNetTransform()
 
+        # Index buildings and apply moved positions before flattening, so they keep their own transforms.
+        self.buildingLayoutView = None
+        layoutZoneId = BuildingLayoutGlobals.getLayoutZoneId(self.hood.id)
+        if layoutZoneId is not None:
+            self.buildingLayoutView = BuildingLayoutView(layoutZoneId, self.geom, preserveTransforms=True)
         self.geom.flattenMedium()
         gsg = base.win.getGsg()
         if gsg:
