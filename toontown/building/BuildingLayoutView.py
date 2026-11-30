@@ -34,6 +34,8 @@ class BuildingLayoutView:
         # The mover is the node we set transforms on. It is the building itself, or,
         # in flattened playgrounds, a preserved ModelNode inserted above it.
         self.movers = {}
+        # {NodePath.getKey(): key}, for finding which building a clicked node belongs to.
+        self.nodeKeys = {}
         self.__index([root] + list(extraRoots), preserveTransforms)
         _activeViews.append(self)
         mgr = getattr(base.cr, 'buildingLayoutMgr', None)
@@ -47,6 +49,7 @@ class BuildingLayoutView:
         self.nodes = {}
         self.originals = {}
         self.movers = {}
+        self.nodeKeys = {}
         self.root = None
 
     def __index(self, roots, preserveTransforms):
@@ -64,6 +67,7 @@ class BuildingLayoutView:
                 if count:
                     key = '%s#%d' % (key, count)
                 self.nodes.setdefault(key, []).append(np)
+                self.nodeKeys[np.getKey()] = key
                 self.originals[np] = np.getTransform(self.root)
                 mover, local = np, TransformState.makeIdentity()
                 if preserveTransforms:
@@ -83,6 +87,19 @@ class BuildingLayoutView:
 
     def getKeys(self):
         return list(self.nodes.keys())
+
+    def getNodePaths(self, key):
+        return list(self.nodes.get(key, []))
+
+    def findKeyForNodePath(self, nodePath):
+        """Returns the key of the building that nodePath is part of, or None."""
+        np = NodePath(nodePath)
+        while not np.isEmpty():
+            key = self.nodeKeys.get(np.getKey())
+            if key is not None:
+                return key
+            np = np.getParent()
+        return None
 
     def getNodePath(self, key):
         nodes = self.nodes.get(key)

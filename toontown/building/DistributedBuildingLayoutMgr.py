@@ -26,6 +26,9 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
 
     def announceGenerate(self):
         DistributedObject.DistributedObject.announceGenerate(self)
+        # The admin menu hotkey lives as long as a layout manager does; the menu checks access itself.
+        from toontown.admin import AdminMenu
+        AdminMenu.installHotkey()
         # A street or playground may already be loaded (e.g. after a district switch).
         for view in BuildingLayoutView.getActiveViews():
             for key in view.getKeys():
@@ -35,6 +38,9 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
 
     def disable(self):
         if self.cr.buildingLayoutMgr is self:
+            # Only the current manager owns the hotkey; an old district's manager may disable later.
+            from toontown.admin import AdminMenu
+            AdminMenu.uninstallHotkey()
             self.cr.buildingLayoutMgr = None
         DistributedObject.DistributedObject.disable(self)
 
