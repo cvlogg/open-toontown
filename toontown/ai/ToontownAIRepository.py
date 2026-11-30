@@ -96,6 +96,8 @@ class ToontownAIRepository(ToontownInternalRepository):
         self.safeZoneManager = None
         self.magicWordManager = None
         self.buildingLayoutMgr = None
+        # Set once a Toon has been seen wearing a Cog suit outside a Cog HQ, so it is only logged once.
+        self.cogSuitMessageSent = False
         self.adminFunMgr = None
         self.partyManager = None
         self.zoneTable = {}
