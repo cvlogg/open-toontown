@@ -49,6 +49,7 @@ from toontown.shtiker.CogPageManagerAI import CogPageManagerAI
 from toontown.spellbook.ToontownMagicWordManagerAI import ToontownMagicWordManagerAI
 from toontown.building.DistributedBuildingLayoutMgrAI import DistributedBuildingLayoutMgrAI
 from toontown.admin.DistributedAdminFunMgrAI import DistributedAdminFunMgrAI
+from toontown.toon.WanderToonManagerAI import WanderToonManagerAI
 from toontown.suit.SuitInvasionManagerAI import SuitInvasionManagerAI
 from toontown.toon import NPCToons
 from toontown.toonbase import ToontownGlobals
@@ -99,6 +100,7 @@ class ToontownAIRepository(ToontownInternalRepository):
         # Set once a Toon has been seen wearing a Cog suit outside a Cog HQ, so it is only logged once.
         self.cogSuitMessageSent = False
         self.adminFunMgr = None
+        self.wanderToonMgr = None
         self.partyManager = None
         self.zoneTable = {}
         self.dnaStoreMap = {}
@@ -354,6 +356,10 @@ class ToontownAIRepository(ToontownInternalRepository):
         # Assign the initial suit buildings.
         for suitPlanner in list(self.suitPlanners.values()):
             suitPlanner.assignInitialSuitBuildings()
+
+        # Fill the playgrounds and streets with wandering NPC Toons.
+        self.wanderToonMgr = WanderToonManagerAI(self)
+        self.wanderToonMgr.setup()
 
     def genDNAFileName(self, zoneId):
         canonicalZoneId = ZoneUtil.getCanonicalZoneId(zoneId)

@@ -120,6 +120,9 @@ def _makeCategories():
             Action('Holiday', 'holiday {0}', _opts(*FunGlobals.HOLIDAYS.keys()) + _opts('none'), targeted=False),
             Action('Rain jellybeans', 'beanRain', targeted=False),
             Action('Fireworks', 'fireworks {0}', _opts('newyear', 'summer', 'combo'), targeted=False),
+            Action('NPC toons', 'npcToons {0}',
+                   [('on', 'on'), ('off', 'off'), ('few', '4 3'), ('more', '12 8'), ('crowd', '20 14')],
+                   targeted=False),
         ]),
         ('Cogs', [
             Action('Invasion', 'invasion {0}', cogOptions, targeted=False),

@@ -107,6 +107,7 @@ from toontown.estate import DistributedHouseDoor/AI
 from toontown.coghq import DistributedCogHQDoor/AI
 from toontown.coghq import DistributedSellbotHQDoor/AI
 from toontown.toon import DistributedNPCToonBase/AI
+from toontown.toon import DistributedWanderToon/AI
 from toontown.toon import DistributedNPCToon/AI
 from toontown.toon import DistributedNPCSpecialQuestGiver/AI
 from toontown.toon import DistributedNPCFlippyInToonHall/AI
@@ -1863,6 +1864,12 @@ dclass DistributedNPCToonBase : DistributedNode {
   setPageNumber(int16, int8, int16) broadcast ram clsend;
   avatarEnter() airecv clsend;
   freeAvatar();
+};
+
+dclass DistributedWanderToon : DistributedNPCToonBase {
+  setWalk(int32/10, int32/10, int32/10, int32/10, int32/10, int32/10, uint16/100, uint8, int16) broadcast ram;
+  doEmote(uint8, int16) broadcast;
+  doSpeedChat(uint16) broadcast;
 };
 
 dclass DistributedNPCToon : DistributedNPCToonBase {
