@@ -1,4 +1,4 @@
-from panda3d.core import ModelNode, NodePath
+from panda3d.core import ModelNode, NodePath, Point3, TransformState, Vec3
 
 from direct.directnotify import DirectNotifyGlobal
 
@@ -30,8 +30,10 @@ class BuildingLayoutView:
         self.nodes = {}
         # {NodePath: TransformState relative to root}, the DNA position, used for resets.
         self.originals = {}
-        # Keys whose nodes cannot be moved after the geometry is flattened.
-        self.loadOnlyKeys = set()
+        # {NodePath: (mover NodePath, building transform relative to the mover)}.
+        # The mover is the node we set transforms on. It is the building itself, or,
+        # in flattened playgrounds, a preserved ModelNode inserted above it.
+        self.movers = {}
         self.__index([root] + list(extraRoots), preserveTransforms)
         _activeViews.append(self)
         mgr = getattr(base.cr, 'buildingLayoutMgr', None)
@@ -44,6 +46,7 @@ class BuildingLayoutView:
             _activeViews.remove(self)
         self.nodes = {}
         self.originals = {}
+        self.movers = {}
         self.root = None
 
     def __index(self, roots, preserveTransforms):
@@ -62,13 +65,18 @@ class BuildingLayoutView:
                     key = '%s#%d' % (key, count)
                 self.nodes.setdefault(key, []).append(np)
                 self.originals[np] = np.getTransform(self.root)
+                mover, local = np, TransformState.makeIdentity()
                 if preserveTransforms:
-                    node = np.node()
-                    if node.isOfType(ModelNode.getClassType()):
-                        # Keep flattenMedium from baking this node's transform into its vertices.
-                        node.setPreserveTransform(ModelNode.PTLocal)
+                    # Keep flattenMedium from baking the building's placement into its parent,
+                    # so it can still be moved live after the playground is flattened.
+                    if np.node().isOfType(ModelNode.getClassType()):
+                        np.node().setPreserveTransform(ModelNode.PTLocal)
                     else:
-                        self.loadOnlyKeys.add(key)
+                        mover = np.getParent().attachNewNode(ModelNode(name + '-mover'))
+                        mover.node().setPreserveTransform(ModelNode.PTLocal)
+                        local = np.getTransform()
+                        np.reparentTo(mover)
+                self.movers[np] = (mover, local)
 
     def hasBuilding(self, key):
         return key in self.nodes
@@ -87,8 +95,9 @@ class BuildingLayoutView:
         np = self.getNodePath(key)
         if np.isEmpty():
             return None
-        pos = np.getPos(self.root)
-        return (pos[0], pos[1], pos[2], np.getH(self.root))
+        ts = self.__getCurrentTransform(np)
+        pos = ts.getPos()
+        return (pos[0], pos[1], pos[2], ts.getHpr()[0])
 
     def getOriginalTransform(self, key):
         np = self.getNodePath(key)
@@ -105,31 +114,37 @@ class BuildingLayoutView:
             np = nodes[0]
             if np.isStashed():
                 continue
-            dist = (np.getPos(nodePath)).lengthSquared()
+            dist = (self.__getCurrentTransform(np).getPos() - nodePath.getPos(self.root)).lengthSquared()
             if bestDist is None or dist < bestDist:
                 best, bestDist = key, dist
         return best
 
-    def canMoveLive(self, key):
-        return key not in self.loadOnlyKeys
+    def __getCurrentTransform(self, np):
+        mover, local = self.movers[np]
+        return mover.getTransform(self.root).compose(local)
+
+    def __place(self, np, ts):
+        # Puts the building's own frame at ts (relative to root) by moving its mover.
+        mover, local = self.movers[np]
+        mover.setTransform(self.root, ts.compose(local.getInverse()))
 
     def applyOverride(self, key, x, y, z, h, live=False):
         nodes = self.nodes.get(key)
         if not nodes:
             self.notify.warning('No building %s in layout zone %s.' % (key, self.layoutZoneId))
             return False
-        if live and not self.canMoveLive(key):
-            self.notify.info('%s will move the next time zone %s loads.' % (key, self.layoutZoneId))
-            return False
         for np in nodes:
-            np.setPos(self.root, x, y, z)
-            np.setH(self.root, h)
+            orig = self.originals[np]
+            hpr = orig.getHpr()
+            ts = TransformState.makePosHprScaleShear(Point3(x, y, z), Vec3(h, hpr[1], hpr[2]),
+                                                     orig.getScale(), orig.getShear())
+            self.__place(np, ts)
         return True
 
     def resetBuilding(self, key, live=False):
         nodes = self.nodes.get(key)
-        if not nodes or (live and not self.canMoveLive(key)):
+        if not nodes:
             return False
         for np in nodes:
-            np.setTransform(self.root, self.originals[np])
+            self.__place(np, self.originals[np])
         return True

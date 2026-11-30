@@ -22,11 +22,15 @@ import re
 
 from toontown.hood import ZoneUtil
 
-# Matches DNA building nodes: "tb12:...", "sb12:...", "cb12:..." ending in _DNARoot.
-BUILDING_NODE_RE = re.compile(r'^[a-z]b\d+:.+_DNARoot$')
+# Matches DNA building nodes ending in _DNARoot: street blocks "tb12:...", "sb12:...", "cb12:...",
+# and playground buildings "sz13:..." (e.g. Toontown Central uses only "sz").
+BUILDING_NODE_RE = re.compile(r'^(?:[a-z]b|sz)\d+:.+_DNARoot$')
+
+# Street block prefixes that are twins of the same building and share one key.
+BLOCK_TWIN_RE = re.compile(r'^[a-z]b\d+:')
 
 # A building key is a node name plus an optional "#n" duplicate index.
-BUILDING_KEY_RE = re.compile(r'^tb\d+:[A-Za-z0-9_:.\-]+_DNARoot(#\d{1,3})?$')
+BUILDING_KEY_RE = re.compile(r'^(?:tb|sz)\d+:[A-Za-z0-9_:.\-]+_DNARoot(#\d{1,3})?$')
 
 MAX_KEY_LENGTH = 128
 
@@ -66,7 +70,7 @@ def getLayoutZoneId(zoneId):
 
 def canonicalizeNodeName(nodeName):
     """Maps "sb12:..." and "cb12:..." onto the shared "tb12:..." key."""
-    if BUILDING_NODE_RE.match(nodeName):
+    if BLOCK_TWIN_RE.match(nodeName) and BUILDING_NODE_RE.match(nodeName):
         return 't' + nodeName[1:]
     return nodeName
 
