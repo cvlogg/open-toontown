@@ -48,6 +48,7 @@ class ToonBase(OTPBase.OTPBase):
 
             sys.exit(1)
         self.fitWindowToDesktop()
+        self.setupHudAnchors()
         self.disableShowbaseMouse()
         base.debugRunningMultiplier /= OTPGlobals.ToonSpeedFactor
         self.toonChatSounds = ConfigVariableBool('toon-chat-sounds', 1).value
@@ -182,8 +183,35 @@ class ToonBase(OTPBase.OTPBase):
             newProps.setOrigin(-2, -2)
             self.win.requestProperties(newProps)
 
+    # The HUD was laid out for 4:3, where the screen edges are at x = -4/3
+    # and 4/3 in aspect2d. Parent edge-hugging HUD pieces to these nodes and
+    # they keep their 4:3 positions but follow the real screen edges.
+    HudReferenceAspect = 4.0 / 3.0
+
+    def setupHudAnchors(self):
+        self.hudLeft = self.aspect2d.attachNewNode('hudLeft')
+        self.hudRight = self.aspect2d.attachNewNode('hudRight')
+        self.hudLeftP = self.aspect2dp.attachNewNode('hudLeftP')
+        self.hudRightP = self.aspect2dp.attachNewNode('hudRightP')
+        self.updateHudAnchors()
+
+    def getHudShift(self):
+        return self.a2dRight - self.HudReferenceAspect
+
+    def updateHudAnchors(self):
+        if not hasattr(self, 'hudLeft'):
+            return
+        shift = self.getHudShift()
+        self.hudLeft.setX(-shift)
+        self.hudLeftP.setX(-shift)
+        self.hudRight.setX(shift)
+        self.hudRightP.setX(shift)
+        if self.camLens:
+            self.notify.info('Window %sx%s, lens aspect %.3f, lens FOV %s, HUD shift %.3f' % (self.win.getXSize() if self.win else 0, self.win.getYSize() if self.win else 0, self.camLens.getAspectRatio(), self.camLens.getFov(), shift))
+
     def windowEvent(self, win):
         OTPBase.OTPBase.windowEvent(self, win)
+        self.updateHudAnchors()
         if not ConfigVariableInt('keep-aspect-ratio', 0).value:
             return
         x = max(1, win.getXSize())
