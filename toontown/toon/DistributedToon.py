@@ -2113,6 +2113,15 @@ class DistributedToon(DistributedPlayer.DistributedPlayer, Toon.Toon, Distribute
         self.nametagStyle = nametagStyle
         self.setDisplayName(self.getName())
 
+    # ~picture: the server tells every client which image to show in place of this toon's body.
+    def setPicture(self, name):
+        from toontown.toon import UserPicture
+        self.userPicture = name or ''
+        UserPicture.refresh(self)
+
+    def getPicture(self):
+        return getattr(self, 'userPicture', '')
+
     def getAvIdName(self):
         paidStr = PythonUtil.choice(self.getGameAccess() == OTPGlobals.AccessFull, 'P', 'F')
         return '%s\n%s (%s)' % (self.getName(), self.doId, paidStr)

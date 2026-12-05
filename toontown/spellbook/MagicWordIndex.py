@@ -1579,6 +1579,35 @@ class MagicCat(MagicWord):
         return "Took the Magic Cat badge off {0}.".format(toon.getName())
 
 
+
+class Picture(MagicWord):
+    aliases = ["pic", "standee"]
+    desc = "Replaces the target's whole toon with a flat picture. \"~picture off\" brings the toon back."
+    advancedDesc = "Saves a picture name on the target (server side, so everyone sees it and it stays after " \
+                   "relogging). Each client loads <name>.png, .jpg or .jpeg from resources/user_images/ " \
+                   "(or the folder set by the user-images-dir config) and shows it, toon-sized and facing " \
+                   "the camera, in place of the toon's body. Clients without the file see the normal toon."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("name", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import UserPicture
+        raw = args[0].strip()
+        if raw.lower() in ("off", "none", "clear", "reset"):
+            toon.b_setPicture('')
+            return "{0} is a toon again.".format(toon.getName())
+        name = UserPicture.cleanName(raw)
+        if not name:
+            return "Picture names can only use letters, numbers, - and _ (up to 40 characters)."
+        toon.b_setPicture(name)
+        msg = "{0} is now the picture \"{1}\".".format(toon.getName(), name)
+        if not UserPicture.findImage(name):
+            msg += " (Heads up: no {0}.png/.jpg found in {1} on the server machine.)".format(
+                name, UserPicture.getImageDir())
+        return msg
+
+
 # Instantiate all classes defined here to register them.
 # A bit hacky, but better than the old system
 for item in list(globals().values()):

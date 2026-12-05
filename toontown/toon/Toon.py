@@ -789,6 +789,11 @@ class Toon(Avatar.Avatar, ToonHead):
                 height *= ToontownGlobals.SmallToonScale
             self.setHeight(height)
 
+        # ~picture: swap the body for a flat picture (toons with one set only).
+        if getattr(self, 'userPicture', ''):
+            from toontown.toon import UserPicture
+            UserPicture.refresh(self)
+
     def generateToonLegs(self, copy = 1):
         legStyle = self.style.legs
         filePrefix = LegDict.get(legStyle)
