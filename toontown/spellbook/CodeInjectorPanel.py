@@ -1,0 +1,252 @@
+"""
+On-screen Python code injector for developers and admins.
+
+Opened with the ~in Magic Word (see Injector in MagicWordIndex). Code typed in the
+panel runs inside this client, in a namespace that persists between runs and has
+base, render, aspect2d, localAvatar and cr already defined. The value of a bare
+expression is shown like the Python REPL does, print() output is shown in the
+panel, and any exception is shown as a traceback instead of crashing the game.
+
+Keys while typing in the panel:
+  Enter           new line
+  Shift+Enter     run the code
+  Page Up/Down    step back and forward through code you ran before
+  Tab             insert four spaces
+"""
+
+import builtins
+import contextlib
+import io
+import sys
+import traceback
+
+from direct.directnotify import DirectNotifyGlobal
+from direct.gui import DirectGuiGlobals as DGG
+from direct.gui.DirectGui import DirectButton, DirectEntry, DirectFrame, DirectLabel
+from direct.showbase.DirectObject import DirectObject
+from panda3d.core import KeyboardButton, TextNode
+
+INDENT = '    '
+
+
+class CodeInjectorPanel(DirectObject):
+    notify = DirectNotifyGlobal.directNotify.newCategory('CodeInjectorPanel')
+
+    EntryLines = 10
+    OutputLines = 20
+    MaxLineChars = 160
+    MaxHistory = 50
+
+    def __init__(self):
+        DirectObject.__init__(self)
+        # The namespace survives closing and reopening the panel, like a REPL session.
+        self.namespace = {'__name__': '__injector__', '__builtins__': builtins}
+        self.history = []
+        self.historyIndex = 0
+        self.outputLines = []
+        self.frame = None
+        self.entry = None
+        self.output = None
+        self.typeGrabbed = False
+
+    # ---------------------------------------------------------------- GUI
+
+    def load(self):
+        if self.frame:
+            return
+
+        self.frame = DirectFrame(parent=aspect2d, relief=DGG.FLAT, frameColor=(0.08, 0.09, 0.12, 0.92),
+                                 frameSize=(-1.0, 1.0, -0.84, 0.84), pos=(0, 0, 0.05), state=DGG.NORMAL,
+                                 sortOrder=DGG.FOREGROUND_SORT_INDEX)
+
+        DirectLabel(parent=self.frame, relief=None, text='Code Injector', text_fg=(1, 0.85, 0.3, 1),
+                    text_scale=0.06, text_align=TextNode.ACenter, pos=(0, 0, 0.75))
+        DirectLabel(parent=self.frame, relief=None,
+                    text='Enter: new line    Shift+Enter: run    PgUp/PgDn: history    Tab: indent',
+                    text_fg=(0.7, 0.7, 0.75, 1), text_scale=0.032, text_align=TextNode.ACenter,
+                    pos=(0, 0, 0.69))
+
+        entryScale = 0.042
+        self.entry = DirectEntry(parent=self.frame, relief=DGG.SUNKEN, frameColor=(0.95, 0.95, 0.92, 1),
+                                 borderWidth=(0.1, 0.1), scale=entryScale, pos=(-0.94, 0, 0.62),
+                                 width=1.88 / entryScale, numLines=self.EntryLines, text_fg=(0.05, 0.05, 0.1, 1),
+                                 text_align=TextNode.ALeft, cursorKeys=1, backgroundFocus=0, focus=0,
+                                 command=self.__handleEnter, focusInCommand=self.__handleFocusIn,
+                                 focusOutCommand=self.__handleFocusOut)
+
+        outputBg = DirectFrame(parent=self.frame, relief=DGG.FLAT, frameColor=(0, 0, 0, 0.6),
+                               frameSize=(-0.96, 0.96, -0.66, 0.16), pos=(0, 0, 0))
+        self.output = DirectLabel(parent=outputBg, relief=None, text='', text_fg=(0.85, 0.95, 0.85, 1),
+                                  text_scale=0.034, text_align=TextNode.ALeft,
+                                  text_wordwrap=1.88 / 0.034, pos=(-0.94, 0, 0.11), textMayChange=1)
+
+        buttons = (('Run', self.runEntry, -0.55), ('Clear', self.clearOutput, 0.0), ('Close', self.hide, 0.55))
+        for label, command, x in buttons:
+            DirectButton(parent=self.frame, relief=DGG.RAISED, frameColor=(0.25, 0.45, 0.75, 1),
+                         frameSize=(-0.2, 0.2, -0.045, 0.06), borderWidth=(0.01, 0.01), text=label,
+                         text_scale=0.05, text_fg=(1, 1, 1, 1), pos=(x, 0, -0.76), command=command)
+
+        self.frame.hide()
+        self.writeOutput('Python %s. Names ready: base, render, aspect2d, localAvatar, cr.' % sys.version.split()[0])
+
+    def destroy(self):
+        self.hide()
+        self.ignoreAll()
+        if self.frame:
+            self.frame.destroy()
+        self.frame = None
+        self.entry = None
+        self.output = None
+
+    def isShown(self):
+        return bool(self.frame) and not self.frame.isHidden()
+
+    def show(self):
+        self.load()
+        self.frame.show()
+        self.entry['focus'] = 1
+        self.accept('page_up', self.__historyStep, [-1])
+        self.accept('page_down', self.__historyStep, [1])
+        self.accept('tab', self.__insertText, [INDENT])
+
+    def hide(self):
+        if not self.frame:
+            return
+        self.ignore('page_up')
+        self.ignore('page_down')
+        self.ignore('tab')
+        self.entry['focus'] = 0
+        self.__releaseTyping()
+        self.frame.hide()
+
+    def toggle(self):
+        if self.isShown():
+            self.hide()
+        else:
+            self.show()
+        return self.isShown()
+
+    # ---------------------------------------------------------------- typing
+
+    def __handleFocusIn(self):
+        # Stop the chat box from grabbing keystrokes while we are typing code.
+        if not self.typeGrabbed:
+            self.typeGrabbed = True
+            messenger.send('typeEntryGrab')
+
+    def __handleFocusOut(self):
+        self.__releaseTyping()
+
+    def __releaseTyping(self):
+        if self.typeGrabbed:
+            self.typeGrabbed = False
+            messenger.send('typeEntryRelease')
+
+    def __handleEnter(self, text):
+        if base.mouseWatcherNode and base.mouseWatcherNode.isButtonDown(KeyboardButton.shift()):
+            self.runEntry()
+        else:
+            self.__insertText('\n')
+        self.entry['focus'] = 1
+
+    def __insertText(self, insert):
+        if not self.entry or not self.entry['focus']:
+            return
+        text = self.entry.get()
+        pos = self.entry.guiItem.getCursorPosition()
+        self.entry.enterText(text[:pos] + insert + text[pos:])
+        self.entry.guiItem.setCursorPosition(pos + len(insert))
+
+    def __historyStep(self, step):
+        if not self.history or not self.entry['focus']:
+            return
+        self.historyIndex = max(0, min(len(self.history), self.historyIndex + step))
+        if self.historyIndex == len(self.history):
+            self.entry.enterText('')
+        else:
+            self.entry.enterText(self.history[self.historyIndex])
+        self.entry.guiItem.setCursorPosition(len(self.entry.get()))
+
+    # ---------------------------------------------------------------- output
+
+    def writeOutput(self, text):
+        for line in str(text).replace('\t', INDENT).splitlines() or ['']:
+            if len(line) > self.MaxLineChars:
+                line = line[:self.MaxLineChars - 3] + '...'
+            self.outputLines.append(line)
+        self.outputLines = self.outputLines[-self.OutputLines:]
+        if self.output:
+            self.output['text'] = '\n'.join(self.outputLines)
+
+    def clearOutput(self):
+        self.outputLines = []
+        if self.output:
+            self.output['text'] = ''
+
+    # ---------------------------------------------------------------- running
+
+    def runEntry(self):
+        source = self.entry.get()
+        if not source.strip():
+            return
+        if not self.history or self.history[-1] != source:
+            self.history.append(source)
+            self.history = self.history[-self.MaxHistory:]
+        self.historyIndex = len(self.history)
+        self.entry.enterText('')
+        self.entry['focus'] = 1
+
+        lines = source.rstrip().splitlines()
+        self.writeOutput('>>> ' + lines[0])
+        for line in lines[1:]:
+            self.writeOutput('... ' + line)
+        self.writeOutput(self.runCode(source).rstrip('\n'))
+
+    def refreshNamespace(self):
+        ns = self.namespace
+        ns['base'] = base
+        ns['render'] = getattr(base, 'render', None)
+        ns['aspect2d'] = getattr(base, 'aspect2d', None)
+        ns['cr'] = getattr(base, 'cr', None)
+        ns['localAvatar'] = getattr(base, 'localAvatar', None)
+        ns['injector'] = self
+
+    def runCode(self, source):
+        """Run source in the injector namespace and return everything it printed."""
+        self.refreshNamespace()
+        self.notify.info('Running injected code:\n%s' % source)
+        buffer = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
+                try:
+                    code = compile(source, '<injector>', 'eval')
+                except SyntaxError:
+                    code = None
+                if code is not None:
+                    result = eval(code, self.namespace)
+                    if result is not None:
+                        self.namespace['_'] = result
+                        print(repr(result))
+                else:
+                    exec(compile(source, '<injector>', 'exec'), self.namespace)
+        except BaseException:
+            # BaseException so that sys.exit() or a KeyboardInterrupt in injected code can't close the game.
+            excType, excValue, tb = sys.exc_info()
+            # Skip this method's own frame so the traceback starts at the injected code.
+            buffer.write(''.join(traceback.format_exception(excType, excValue, tb.tb_next)))
+            self.notify.info('Injected code raised %s' % excType.__name__)
+        return buffer.getvalue()
+
+
+_panel = None
+
+
+def getInjector():
+    global _panel
+    if _panel is None:
+        _panel = CodeInjectorPanel()
+    return _panel
+
+
+def toggleInjector():
+    return getInjector().toggle()

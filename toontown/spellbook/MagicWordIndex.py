@@ -229,6 +229,23 @@ class ToggleOobe(MagicWord):
         base.oobe()
         return "Oobe mode has been toggled."
 
+class Injector(MagicWord):
+    aliases = ["in", "injector"]
+    desc = "Opens or closes the on-screen Python code injector."
+    advancedDesc = "This Magic Word toggles a panel where you can type Python and run it inside your own client. " \
+                   "base, render, aspect2d, localAvatar and cr are predefined, variables persist between runs, " \
+                   "and errors are shown as tracebacks in the panel. Shift+Enter runs the code."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.spellbook.CodeInjectorPanel import toggleInjector
+        if toggleInjector():
+            return "Code injector opened."
+        return "Code injector closed."
+
 class ToggleRun(MagicWord):
     aliases = ["run"]
     desc = "Toggles run mode, which gives you a faster running speed."
