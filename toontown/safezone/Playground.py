@@ -55,7 +55,11 @@ class Playground(Place):
                             'quest',
                             'purchase',
                             'stopped',
-                            'fishing']),
+                            'fishing',
+                            'WaitForBattle',
+                            'battle',
+                            'teleportOut',
+                            'died']),
             State('stickerBook',
                         self.enterStickerBook,
                         self.exitStickerBook, [
@@ -69,7 +73,21 @@ class Playground(Place):
                             'purchase',
                             'stopped',
                             'fishing',
-                            'trialerFA']),
+                            'trialerFA',
+                            'WaitForBattle',
+                            'battle']),
+            # Battles with the Cogs that patrol playgrounds (PlaygroundSuitManagerAI).
+            State('WaitForBattle',
+                        self.enterWaitForBattle,
+                        self.exitWaitForBattle, [
+                            'battle',
+                            'walk']),
+            State('battle',
+                        self.enterBattle,
+                        self.exitBattle, [
+                            'walk',
+                            'teleportOut',
+                            'died']),
             State('sit',
                         self.enterSit,
                         self.exitSit, [
@@ -149,7 +167,9 @@ class Playground(Place):
                         self.enterTeleportIn,
                         self.exitTeleportIn, [
                             'walk',
-                            'popup']),
+                            'popup',
+                            'WaitForBattle',
+                            'battle']),
             State('popup',
                         self.enterPopup,
                         self.exitPopup, [
@@ -597,6 +617,10 @@ class Playground(Place):
         return task.done
 
     def enterTeleportOut(self, requestStatus):
+        if 'battle' in requestStatus:
+            # Sad from a lost playground battle: go straight back to the playground center.
+            self.__teleportOutDone(requestStatus)
+            return
         Place.enterTeleportOut(self, requestStatus, self.__teleportOutDone)
 
     def __teleportOutDone(self, requestStatus):
@@ -620,6 +644,51 @@ class Playground(Place):
 
     def exitTeleportOut(self):
         Place.exitTeleportOut(self)
+
+    # Battles with playground Cogs. These mirror BattlePlace (which streets use).
+
+    def setState(self, state, battleEvent=None):
+        if battleEvent:
+            if not self.fsm.request(state, [battleEvent]):
+                self.notify.warning("fsm.request('%s') returned 0 (zone id %s)." % (state, self.zoneId))
+        else:
+            Place.setState(self, state)
+
+    def enterWaitForBattle(self):
+        base.localAvatar.b_setAnimState('neutral', 1)
+
+    def exitWaitForBattle(self):
+        pass
+
+    def enterBattle(self, event):
+        townBattle = getattr(self.loader, 'townBattle', None)
+        if townBattle is None:
+            self.notify.warning('No battle GUI loaded in this playground.')
+            return
+        self.loader.music.stop()
+        base.playMusic(self.loader.battleMusic, looping=1, volume=0.9)
+        townBattle.enter(event, self.fsm.getStateNamed('battle'))
+        base.localAvatar.b_setAnimState('off', 1)
+        self.accept('teleportQuery', self.handleTeleportQuery)
+        base.localAvatar.setTeleportAvailable(1)
+        base.localAvatar.cantLeaveGame = 1
+
+    def exitBattle(self):
+        townBattle = getattr(self.loader, 'townBattle', None)
+        if townBattle is not None:
+            townBattle.exit()
+            self.loader.battleMusic.stop()
+            base.playMusic(self.loader.music, looping=1, volume=0.8)
+        base.localAvatar.cantLeaveGame = 0
+        base.localAvatar.setTeleportAvailable(0)
+        self.ignore('teleportQuery')
+        # Battles stop the playground's slow healing; start it again.
+        messenger.send('enterSafeZone')
+
+    def enterZone(self, newZone):
+        # Battles call this on streets to move the Toon into the battle's zone;
+        # a playground is a single zone, so there is nothing to do.
+        pass
 
     def createPlayground(self, dnaFile):
         base.loader.loadDNAFile(self.loader.dnaStore, self.safeZoneStorageDNAFile)
