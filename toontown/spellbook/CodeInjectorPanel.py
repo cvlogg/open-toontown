@@ -7,6 +7,8 @@ base, render, aspect2d, localAvatar and cr already defined. The value of a bare
 expression is shown like the Python REPL does, print() output is shown in the
 panel, and any exception is shown as a traceback instead of crashing the game.
 
+Drag the title bar to move the panel; the _ button minimizes it to just the title bar.
+
 Keys while typing in the panel:
   Enter           new line
   Shift+Enter     run the code
@@ -24,7 +26,7 @@ from direct.directnotify import DirectNotifyGlobal
 from direct.gui import DirectGuiGlobals as DGG
 from direct.gui.DirectGui import DirectButton, DirectEntry, DirectFrame, DirectLabel
 from direct.showbase.DirectObject import DirectObject
-from panda3d.core import KeyboardButton, TextNode
+from panda3d.core import KeyboardButton, Point3, TextNode
 
 INDENT = '    '
 
@@ -48,6 +50,8 @@ class CodeInjectorPanel(DirectObject):
         self.entry = None
         self.output = None
         self.typeGrabbed = False
+        self.minimized = False
+        self.dragOffset = None
         # Chat entries whose background focus we turned off, so we can turn it back on when we close.
         self.suppressedChatEntries = []
 
@@ -57,26 +61,41 @@ class CodeInjectorPanel(DirectObject):
         if self.frame:
             return
 
-        self.frame = DirectFrame(parent=aspect2d, relief=DGG.FLAT, frameColor=(0.08, 0.09, 0.12, 0.92),
-                                 frameSize=(-1.0, 1.0, -0.84, 0.84), pos=(0, 0, 0.05), state=DGG.NORMAL,
+        # Root node: the title bar and body hang off it, so dragging moves both.
+        self.frame = DirectFrame(parent=aspect2d, relief=None, pos=(0, 0, 0.05),
                                  sortOrder=DGG.FOREGROUND_SORT_INDEX)
 
-        DirectLabel(parent=self.frame, relief=None, text='Code Injector', text_fg=(1, 0.85, 0.3, 1),
-                    text_scale=0.06, text_align=TextNode.ACenter, pos=(0, 0, 0.75))
-        DirectLabel(parent=self.frame, relief=None,
+        # Title bar: drag it to move the panel. Holds the minimize and close buttons.
+        self.titleBar = DirectFrame(parent=self.frame, relief=DGG.FLAT, frameColor=(0.16, 0.18, 0.26, 0.97),
+                                    frameSize=(-1.0, 1.0, 0.72, 0.84), state=DGG.NORMAL)
+        self.titleBar.bind(DGG.B1PRESS, self.__startDrag)
+        self.titleBar.bind(DGG.B1RELEASE, self.__stopDrag)
+        DirectLabel(parent=self.titleBar, relief=None, text='Code Injector', text_fg=(1, 0.85, 0.3, 1),
+                    text_scale=0.055, text_align=TextNode.ACenter, pos=(0, 0, 0.76))
+        titleButton = dict(parent=self.titleBar, relief=DGG.FLAT, frameSize=(-0.04, 0.04, -0.04, 0.04),
+                           text_scale=0.05, text_fg=(1, 1, 1, 1))
+        self.minimizeButton = DirectButton(text='_', frameColor=(0.3, 0.33, 0.45, 1), text_pos=(0, -0.005),
+                                           pos=(0.84, 0, 0.78), command=self.toggleMinimized, **titleButton)
+        DirectButton(text='X', frameColor=(0.7, 0.2, 0.2, 1), text_pos=(0, -0.018), pos=(0.94, 0, 0.78),
+                     command=self.hide, **titleButton)
+
+        # Everything below the title bar; hidden while minimized.
+        self.body = DirectFrame(parent=self.frame, relief=DGG.FLAT, frameColor=(0.08, 0.09, 0.12, 0.92),
+                                frameSize=(-1.0, 1.0, -0.84, 0.72), state=DGG.NORMAL)
+        DirectLabel(parent=self.body, relief=None,
                     text='Enter: new line    Shift+Enter: run    PgUp/PgDn: history    Tab: indent',
                     text_fg=(0.7, 0.7, 0.75, 1), text_scale=0.032, text_align=TextNode.ACenter,
-                    pos=(0, 0, 0.69))
+                    pos=(0, 0, 0.675))
 
         entryScale = 0.042
-        self.entry = DirectEntry(parent=self.frame, relief=DGG.SUNKEN, frameColor=(0.95, 0.95, 0.92, 1),
-                                 borderWidth=(0.1, 0.1), scale=entryScale, pos=(-0.94, 0, 0.62),
+        self.entry = DirectEntry(parent=self.body, relief=DGG.SUNKEN, frameColor=(0.95, 0.95, 0.92, 1),
+                                 borderWidth=(0.1, 0.1), scale=entryScale, pos=(-0.94, 0, 0.6),
                                  width=1.88 / entryScale, numLines=self.EntryLines, text_fg=(0.05, 0.05, 0.1, 1),
                                  text_align=TextNode.ALeft, cursorKeys=1, backgroundFocus=0, focus=0,
                                  command=self.__handleEnter, focusInCommand=self.__handleFocusIn,
                                  focusOutCommand=self.__handleFocusOut)
 
-        outputBg = DirectFrame(parent=self.frame, relief=DGG.FLAT, frameColor=(0, 0, 0, 0.6),
+        outputBg = DirectFrame(parent=self.body, relief=DGG.FLAT, frameColor=(0, 0, 0, 0.6),
                                frameSize=(-0.96, 0.96, -0.66, 0.16), pos=(0, 0, 0))
         self.output = DirectLabel(parent=outputBg, relief=None, text='', text_fg=(0.85, 0.95, 0.85, 1),
                                   text_scale=0.034, text_align=TextNode.ALeft,
@@ -84,7 +103,7 @@ class CodeInjectorPanel(DirectObject):
 
         buttons = (('Run', self.runEntry, -0.55), ('Clear', self.clearOutput, 0.0), ('Close', self.hide, 0.55))
         for label, command, x in buttons:
-            DirectButton(parent=self.frame, relief=DGG.RAISED, frameColor=(0.25, 0.45, 0.75, 1),
+            DirectButton(parent=self.body, relief=DGG.RAISED, frameColor=(0.25, 0.45, 0.75, 1),
                          frameSize=(-0.2, 0.2, -0.045, 0.06), borderWidth=(0.01, 0.01), text=label,
                          text_scale=0.05, text_fg=(1, 1, 1, 1), pos=(x, 0, -0.76), command=command)
 
@@ -106,17 +125,39 @@ class CodeInjectorPanel(DirectObject):
     def show(self):
         self.load()
         self.frame.show()
+        if not self.minimized:
+            self.__startTyping()
+
+    def hide(self):
+        if not self.frame:
+            return
+        self.__stopDrag()
+        self.__stopTyping()
+        self.frame.hide()
+
+    def toggleMinimized(self):
+        self.minimized = not self.minimized
+        if self.minimized:
+            self.__stopTyping()
+            self.body.hide()
+            self.minimizeButton['text'] = '+'
+        else:
+            self.body.show()
+            self.minimizeButton['text'] = '_'
+            self.__startTyping()
+
+    def __startTyping(self):
+        # Give the code box the keyboard and keep the chat box from taking it.
         self.__closeChatBox()
         self.__suppressChat()
+        taskMgr.remove('codeInjectorSuppressChat')
         taskMgr.add(self.__suppressChatTask, 'codeInjectorSuppressChat')
         self.entry['focus'] = 1
         self.accept('page_up', self.__historyStep, [-1])
         self.accept('page_down', self.__historyStep, [1])
         self.accept('tab', self.__insertText, [INDENT])
 
-    def hide(self):
-        if not self.frame:
-            return
+    def __stopTyping(self):
         self.ignore('page_up')
         self.ignore('page_down')
         self.ignore('tab')
@@ -124,7 +165,39 @@ class CodeInjectorPanel(DirectObject):
         self.entry['focus'] = 0
         self.__releaseTyping()
         self.__restoreChat()
-        self.frame.hide()
+
+    # ---------------------------------------------------------------- dragging
+
+    def __mousePos(self):
+        if not base.mouseWatcherNode or not base.mouseWatcherNode.hasMouse():
+            return None
+        mouse = base.mouseWatcherNode.getMouse()
+        return aspect2d.getRelativePoint(render2d, Point3(mouse[0], 0, mouse[1]))
+
+    def __startDrag(self, event=None):
+        mousePos = self.__mousePos()
+        if mousePos is None:
+            return
+        self.dragOffset = self.frame.getPos() - mousePos
+        self.accept('mouse1-up', self.__stopDrag)
+        taskMgr.remove('codeInjectorDrag')
+        taskMgr.add(self.__dragTask, 'codeInjectorDrag')
+
+    def __dragTask(self, task):
+        mousePos = self.__mousePos()
+        if mousePos is not None and self.dragOffset is not None:
+            pos = mousePos + self.dragOffset
+            # Keep at least part of the title bar on screen so the panel can always be grabbed again.
+            edge = base.getAspectRatio()
+            pos.setX(max(-edge - 0.8, min(edge + 0.8, pos.getX())))
+            pos.setZ(max(-1.7, min(0.16, pos.getZ())))
+            self.frame.setPos(pos)
+        return task.cont
+
+    def __stopDrag(self, event=None):
+        self.ignore('mouse1-up')
+        taskMgr.remove('codeInjectorDrag')
+        self.dragOffset = None
 
     def toggle(self):
         if self.isShown():
