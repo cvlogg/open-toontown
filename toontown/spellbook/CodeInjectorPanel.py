@@ -7,6 +7,7 @@ base, render, aspect2d, localAvatar and cr already defined. The value of a bare
 expression is shown like the Python REPL does, print() output is shown in the
 panel, and any exception is shown as a traceback instead of crashing the game.
 
+The Examples button loads ready-made snippets into the code box.
 Drag the title bar to move the panel; the _ button minimizes it to just the title bar.
 
 Keys while typing in the panel:
@@ -27,6 +28,8 @@ from direct.gui import DirectGuiGlobals as DGG
 from direct.gui.DirectGui import DirectButton, DirectEntry, DirectFrame, DirectLabel
 from direct.showbase.DirectObject import DirectObject
 from panda3d.core import KeyboardButton, Point3, TextNode
+
+from toontown.spellbook.CodeInjectorExamples import EXAMPLES
 
 INDENT = '    '
 
@@ -101,11 +104,23 @@ class CodeInjectorPanel(DirectObject):
                                   text_scale=0.034, text_align=TextNode.ALeft,
                                   text_wordwrap=1.88 / 0.034, pos=(-0.94, 0, 0.11), textMayChange=1)
 
-        buttons = (('Run', self.runEntry, -0.55), ('Clear', self.clearOutput, 0.0), ('Close', self.hide, 0.55))
+        buttons = (('Run', self.runEntry, -0.66), ('Examples', self.toggleExamples, -0.22),
+                   ('Clear', self.clearOutput, 0.22), ('Close', self.hide, 0.66))
         for label, command, x in buttons:
             DirectButton(parent=self.body, relief=DGG.RAISED, frameColor=(0.25, 0.45, 0.75, 1),
-                         frameSize=(-0.2, 0.2, -0.045, 0.06), borderWidth=(0.01, 0.01), text=label,
+                         frameSize=(-0.19, 0.19, -0.045, 0.06), borderWidth=(0.01, 0.01), text=label,
                          text_scale=0.05, text_fg=(1, 1, 1, 1), pos=(x, 0, -0.76), command=command)
+
+        # Examples menu: covers the output pane, two columns of snippet buttons.
+        self.examplesFrame = DirectFrame(parent=self.body, relief=DGG.FLAT, frameColor=(0.12, 0.14, 0.2, 0.98),
+                                         frameSize=(-0.96, 0.96, -0.66, 0.16), state=DGG.NORMAL)
+        for i, (label, code) in enumerate(EXAMPLES):
+            column, row = i % 2, i // 2
+            DirectButton(parent=self.examplesFrame, relief=DGG.FLAT, frameColor=(0.22, 0.26, 0.36, 1),
+                         frameSize=(-0.44, 0.44, -0.035, 0.05), text=label, text_scale=0.042,
+                         text_fg=(1, 1, 1, 1), pos=(-0.47 + column * 0.94, 0, 0.09 - row * 0.095),
+                         command=self.loadExample, extraArgs=[label, code])
+        self.examplesFrame.hide()
 
         self.frame.hide()
         self.writeOutput('Python %s. Names ready: base, render, aspect2d, localAvatar, cr.' % sys.version.split()[0])
@@ -145,6 +160,20 @@ class CodeInjectorPanel(DirectObject):
             self.body.show()
             self.minimizeButton['text'] = '_'
             self.__startTyping()
+
+    def toggleExamples(self):
+        if self.examplesFrame.isHidden():
+            self.examplesFrame.show()
+        else:
+            self.examplesFrame.hide()
+            self.entry['focus'] = 1
+
+    def loadExample(self, label, code):
+        self.examplesFrame.hide()
+        self.entry.enterText(code)
+        self.entry['focus'] = 1
+        self.entry.guiItem.setCursorPosition(len(code))
+        self.writeOutput('Loaded example "%s". Press Shift+Enter or Run to run it.' % label)
 
     def __startTyping(self):
         # Give the code box the keyboard and keep the chat box from taking it.
