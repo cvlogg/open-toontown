@@ -48,6 +48,8 @@ class CodeInjectorPanel(DirectObject):
         self.entry = None
         self.output = None
         self.typeGrabbed = False
+        # Chat entries whose background focus we turned off, so we can turn it back on when we close.
+        self.suppressedChatEntries = []
 
     # ---------------------------------------------------------------- GUI
 
@@ -104,6 +106,9 @@ class CodeInjectorPanel(DirectObject):
     def show(self):
         self.load()
         self.frame.show()
+        self.__closeChatBox()
+        self.__suppressChat()
+        taskMgr.add(self.__suppressChatTask, 'codeInjectorSuppressChat')
         self.entry['focus'] = 1
         self.accept('page_up', self.__historyStep, [-1])
         self.accept('page_down', self.__historyStep, [1])
@@ -115,8 +120,10 @@ class CodeInjectorPanel(DirectObject):
         self.ignore('page_up')
         self.ignore('page_down')
         self.ignore('tab')
+        taskMgr.remove('codeInjectorSuppressChat')
         self.entry['focus'] = 0
         self.__releaseTyping()
+        self.__restoreChat()
         self.frame.hide()
 
     def toggle(self):
@@ -125,6 +132,58 @@ class CodeInjectorPanel(DirectObject):
         else:
             self.show()
         return self.isShown()
+
+    # ---------------------------------------------------------------- chat box
+
+    # The chat box normally has "background focus": any key typed while nothing else has focus
+    # opens it and goes into it. While the injector is open we turn that off, and keep it off
+    # (the chat manager turns it back on whenever it returns to its main menu state).
+
+    def __getChatEntries(self):
+        chatMgr = getattr(getattr(base, 'localAvatar', None), 'chatMgr', None)
+        entries = []
+        for name in ('chatInputNormal', 'chatInputWhiteList'):
+            entry = getattr(getattr(chatMgr, name, None), 'chatEntry', None)
+            if entry and entry not in entries:
+                entries.append(entry)
+        return entries
+
+    def __closeChatBox(self):
+        # If the chat box is open (for example it caught the first keys typed), close it.
+        chatMgr = getattr(getattr(base, 'localAvatar', None), 'chatMgr', None)
+        whiteList = getattr(chatMgr, 'chatInputWhiteList', None)
+        try:
+            if whiteList and whiteList.isActive():
+                whiteList.cancelButtonPressed()
+        except Exception:
+            self.notify.warning('Could not close the chat box:\n%s' % traceback.format_exc())
+
+    def __suppressChat(self):
+        for entry in self.__getChatEntries():
+            if entry['backgroundFocus']:
+                entry['backgroundFocus'] = 0
+                if entry not in self.suppressedChatEntries:
+                    self.suppressedChatEntries.append(entry)
+
+    def __suppressChatTask(self, task):
+        self.__suppressChat()
+        # If the chat box grabbed focus anyway, hand it back to the injector.
+        if self.entry and not self.entry.guiItem.getFocus():
+            for entry in self.__getChatEntries():
+                if entry.guiItem.getFocus():
+                    self.__closeChatBox()
+                    self.entry['focus'] = 1
+                    break
+        return task.cont
+
+    def __restoreChat(self):
+        chatMgr = getattr(getattr(base, 'localAvatar', None), 'chatMgr', None)
+        inMainMenu = chatMgr is not None and chatMgr.fsm.getCurrentState().getName() == 'mainMenu'
+        for entry in self.suppressedChatEntries:
+            # Only give background focus back if the chat manager would have it on right now.
+            if inMainMenu and not entry.isEmpty():
+                entry['backgroundFocus'] = 1
+        self.suppressedChatEntries = []
 
     # ---------------------------------------------------------------- typing
 
@@ -150,7 +209,7 @@ class CodeInjectorPanel(DirectObject):
         self.entry['focus'] = 1
 
     def __insertText(self, insert):
-        if not self.entry or not self.entry['focus']:
+        if not self.entry or not self.entry.guiItem.getFocus():
             return
         text = self.entry.get()
         pos = self.entry.guiItem.getCursorPosition()
@@ -158,7 +217,7 @@ class CodeInjectorPanel(DirectObject):
         self.entry.guiItem.setCursorPosition(pos + len(insert))
 
     def __historyStep(self, step):
-        if not self.history or not self.entry['focus']:
+        if not self.history or not self.entry.guiItem.getFocus():
             return
         self.historyIndex = max(0, min(len(self.history), self.historyIndex + step))
         if self.historyIndex == len(self.history):
