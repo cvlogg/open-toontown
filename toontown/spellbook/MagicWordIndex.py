@@ -230,7 +230,7 @@ class ToggleOobe(MagicWord):
         return "Oobe mode has been toggled."
 
 class Injector(MagicWord):
-    aliases = ["in", "injector"]
+    aliases = ["in"]
     desc = "Opens or closes the on-screen Python code injector."
     advancedDesc = "This Magic Word toggles a panel where you can type Python and run it inside your own client. " \
                    "base, render, aspect2d, localAvatar and cr are predefined, variables persist between runs, " \
