@@ -235,12 +235,14 @@ class DisplaySettingsDialog(DirectFrame, StateData.StateData):
             if currentXSize == xSize and currentYSize == ySize:
                 return i
 
-        currentCount = currentXSize * currentYSize
+        # Compare width and height rather than total area, so a windowed
+        # 1920x1080 that Windows shrank to 1920x1027 shows as 1920 x 1080
+        # instead of 1600 x 1200 (which has a similar pixel count).
         bestDiff = None
         bestI = None
         for i in range(len(self.screenSizes)):
             xSize, ySize = self.screenSizes[i]
-            diff = abs(xSize * ySize - currentCount)
+            diff = abs(xSize - currentXSize) + abs(ySize - currentYSize)
             if bestI == None or diff < bestDiff:
                 bestI = i
                 bestDiff = diff
