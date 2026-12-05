@@ -347,7 +347,7 @@ class DisplaySettingsDialog(DirectFrame, StateData.StateData):
                 self.notify.debug('  FULLSCREEN: %s' % bool(properties.getFullscreen()))
                 self.notify.debug('  X SIZE:     %s' % properties.getXSize())
                 self.notify.debug('  Y SIZE:     %s' % properties.getYSize())
-                if bool(properties.getParentWindow()) == bool(embedded) and properties.getFullscreen() == fullscreen and properties.getXSize() == width and properties.getYSize() == height:
+                if self.displayChangeAchieved(properties, width, height, fullscreen, embedded):
                     self.notify.info('DISPLAY CHANGE VERIFIED')
                     result = True
                 else:
@@ -358,6 +358,24 @@ class DisplaySettingsDialog(DirectFrame, StateData.StateData):
             base.graphicsEngine.renderFrame()
             base.graphicsEngine.renderFrame()
         return result
+
+    def displayChangeAchieved(self, properties, width, height, fullscreen, embedded):
+        if bool(properties.getParentWindow()) != bool(embedded):
+            return False
+        if properties.getFullscreen() != fullscreen:
+            return False
+        xSize = properties.getXSize()
+        ySize = properties.getYSize()
+        if xSize == width and ySize == height:
+            return True
+        if not fullscreen and not embedded and xSize > 0 and ySize > 0:
+            # In windowed mode the OS is free to shrink the window so it fits
+            # on the desktop (e.g. 1920x1080 on a 1920x1080 monitor loses the
+            # title bar and taskbar). That is not a failure: the window still
+            # opened, and the player confirms it in the timeout dialog.
+            self.notify.info('DISPLAY CHANGE ADJUSTED BY OS: requested %sx%s, got %sx%s' % (width, height, xSize, ySize))
+            return True
+        return False
 
     def __timeoutCountdown(self, task):
         if self.timeoutStart == None:
@@ -440,6 +458,7 @@ class DisplaySettingsDialog(DirectFrame, StateData.StateData):
         else:
             self.notify.debug('Adjusting properties')
             base.win.requestProperties(properties)
+            base.graphicsEngine.renderFrame()
             base.graphicsEngine.renderFrame()
         return 1
 
