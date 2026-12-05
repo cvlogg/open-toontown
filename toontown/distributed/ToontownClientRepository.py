@@ -91,6 +91,9 @@ class ToontownClientRepository(OTPClientRepository.OTPClientRepository):
         self.furnitureManager = None
         self.objectManager = None
         self.magicWordManager = None
+        # Set before enterPlayingGame can fail over to noShards, which runs
+        # exitPlayingGame and reads this.
+        self._userLoggingOut = False
         self.buildingLayoutMgr = None
         self.adminFunMgr = None
         self.friendsMap = {}
