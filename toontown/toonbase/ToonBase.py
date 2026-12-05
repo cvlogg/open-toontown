@@ -348,8 +348,11 @@ class ToonBase(OTPBase.OTPBase):
         def cellAt(x, gridY):
             return mm.addGridCell(0, gridY, x, x + refWidth, bottom, top)
 
-        leftX = base.a2dLeft
-        rightX = base.a2dRight - cellWidth
+        # Long names and whisper bubbles are wider than a cell, so keep the
+        # side columns a little way in from the screen edges.
+        edgeInset = 0.1
+        leftX = base.a2dLeft + edgeInset
+        rightX = base.a2dRight - cellWidth - edgeInset
         self.leftCells = [cellAt(leftX, 1), cellAt(leftX, 2), cellAt(leftX, 3)]
         screenWidth = base.a2dRight - base.a2dLeft
         # Leave a cell-width at each end for the laff meter and the book.
