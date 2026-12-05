@@ -206,7 +206,9 @@ class ToonBase(OTPBase.OTPBase):
         self.hudLeftP.setX(-shift)
         self.hudRight.setX(shift)
         self.hudRightP.setX(shift)
-        if self.camLens:
+        state = (self.win.getXSize() if self.win else 0, self.win.getYSize() if self.win else 0, round(shift, 3))
+        if self.camLens and state != getattr(self, '_lastHudState', None):
+            self._lastHudState = state
             self.notify.info('Window %sx%s, lens aspect %.3f, lens FOV %s, HUD shift %.3f' % (self.win.getXSize() if self.win else 0, self.win.getYSize() if self.win else 0, self.camLens.getAspectRatio(), self.camLens.getFov(), shift))
 
     def windowEvent(self, win):
