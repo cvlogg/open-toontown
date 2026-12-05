@@ -114,6 +114,34 @@ class DistributedAdminFunMgrAI(DistributedObjectAI):
     def getWorldState(self, hoodId, key, default=None):
         return self.worldStates.get(hoodId, {}).get(key, default)
 
+    # Destroying Cogs
+
+    def destroyCog(self, suit):
+        """
+        Defeats a walking street Cog where it stands: every client plays its defeated
+        animation, then the suit planner removes it and sends a new one in later.
+        Returns an error string or None.
+        """
+        from toontown.suit.DistributedSuitAI import DistributedSuitAI
+        if not isinstance(suit, DistributedSuitAI) or not suit.sp:
+            return 'Not a street Cog.'
+        if getattr(suit, 'adminDying', False):
+            return 'That Cog is already going down.'
+        if suit.pathState != 1:
+            return 'That Cog is busy (in a battle or flying).'
+        suit.adminDying = True
+        # Stop it walking first, so its move task can't run once it is gone (see dropCog).
+        suit.stopTasks()
+        suit.b_setPathState(0)
+        self.playToonEffect(suit.doId, FunGlobals.EFFECT_COG_DEATH)
+        taskMgr.doMethodLater(FunGlobals.COG_DEATH_TIME, self.__removeDeadCog,
+                              self.uniqueName('cogDeath-%d' % suit.doId), extraArgs=[suit])
+        return None
+
+    def __removeDeadCog(self, suit):
+        if suit.doId in self.air.doId2do and suit.sp:
+            suit.sp.removeSuit(suit)
+
     # One-off effects
 
     def playToonEffect(self, avId, effect, **args):
