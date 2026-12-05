@@ -911,6 +911,10 @@ class Toon(Avatar.Avatar, ToonHead):
         if self.cheesyEffect == ToontownGlobals.CEGreenToon:
             self.reapplyCheesyEffect()
 
+        # Magic Cat badge over the head (toons with the ~magicCat look only).
+        from toontown.toon import MagicCatFace
+        MagicCatFace.refresh(self)
+
     def swapToonColor(self, dna):
         self.setStyle(dna)
         self.generateToonColor()

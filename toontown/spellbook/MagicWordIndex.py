@@ -1553,6 +1553,32 @@ class DropProp(MagicWord):
             name, ", ".join(list(FunGlobals.DROP_PROPS) + list(FunGlobals.GIANT_CHARACTERS)))
 
 
+class MagicCat(MagicWord):
+    aliases = ["mcat"]
+    desc = "Gives the target Magic Cat's look: a black cat in plain blue with a smiley badge over the head."
+    advancedDesc = "Sets the target's DNA to a black cat with long legs, a plain blue shirt and plain blue " \
+                   "shorts, and black gloves. Black gloves mark the toon for the face badge, which every client " \
+                   "with this code draws. The DNA is saved, so the look stays after relogging. " \
+                   "Use \"~magicCat off\" to take the badge off (back to white gloves, the rest stays)."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("mode", str, False, "on")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import ToonDNA
+        from toontown.toon import MagicCatFace
+        mode = args[0].lower()
+        if mode not in ("on", "off"):
+            return "Use ~magicCat or ~magicCat off."
+        dna = ToonDNA.ToonDNA()
+        dna.makeFromNetString(toon.getDNAString())
+        MagicCatFace.applyDNA(dna, on=(mode == "on"))
+        toon.b_setDNAString(dna.makeNetString())
+        if mode == "on":
+            return "{0} is now Magic Cat!".format(toon.getName())
+        return "Took the Magic Cat badge off {0}.".format(toon.getName())
+
+
 # Instantiate all classes defined here to register them.
 # A bit hacky, but better than the old system
 for item in list(globals().values()):

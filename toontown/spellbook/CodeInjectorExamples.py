@@ -80,6 +80,14 @@ EXAMPLES = [
     ('Toggle FPS meter',
      "base.setFrameRateMeter(not base.frameRateMeter)"),
 
+    ('Magic Cat badge size',
+     "# Tweak the ~magicCat face badge on your screen (1.0 is the default).\n"
+     "from toontown.toon import MagicCatFace\n"
+     "MagicCatFace.SCALE = 1.2    # bigger or smaller badge\n"
+     "MagicCatFace.LIFT = 0.0     # move it up (+) or down (-)\n"
+     "MagicCatFace.FORWARD = 0.9  # how far in front of the head it floats\n"
+     "MagicCatFace.refreshAll()"),
+
     ('Reset my toon',
      "for name in ('spin', 'rainbow'):\n"
      "    if name in globals():\n"
