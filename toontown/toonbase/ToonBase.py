@@ -334,13 +334,27 @@ class ToonBase(OTPBase.OTPBase):
         self.marginManager = MarginManager()
         self.margins = self.aspect2d.attachNewNode(self.marginManager, DirectGuiGlobals.MIDGROUND_SORT_INDEX + 1)
         mm = self.marginManager
-        self.leftCells = [mm.addGridCell(0, 1, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop), mm.addGridCell(0, 2, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop), mm.addGridCell(0, 3, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop)]
-        self.bottomCells = [mm.addGridCell(0.5, 0, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop),
-         mm.addGridCell(1.5, 0, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop),
-         mm.addGridCell(2.5, 0, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop),
-         mm.addGridCell(3.5, 0, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop),
-         mm.addGridCell(4.5, 0, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop)]
-        self.rightCells = [mm.addGridCell(5, 2, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop), mm.addGridCell(5, 1, base.a2dLeft, base.a2dRight, base.a2dBottom, base.a2dTop)]
+        # The margin grid is 6 cells across the region it is given, and cells
+        # (and so the off-screen nametags in them) scale with that region.
+        # Give each cell a 4:3-wide region so tags keep their original size,
+        # and place the regions so the side columns hug the real screen edges
+        # and extra bottom cells fill the width of a widescreen window.
+        refWidth = 2.0 * self.HudReferenceAspect
+        cellWidth = refWidth / 6.0
+        bottom, top = base.a2dBottom, base.a2dTop
+
+        def cellAt(x, gridY):
+            return mm.addGridCell(0, gridY, x, x + refWidth, bottom, top)
+
+        leftX = base.a2dLeft
+        rightX = base.a2dRight - cellWidth
+        self.leftCells = [cellAt(leftX, 1), cellAt(leftX, 2), cellAt(leftX, 3)]
+        screenWidth = base.a2dRight - base.a2dLeft
+        # Leave a cell-width at each end for the laff meter and the book.
+        numBottom = max(5, int((screenWidth - 2.0 * cellWidth) / cellWidth + 0.0001))
+        firstX = -numBottom * cellWidth / 2.0
+        self.bottomCells = [cellAt(firstX + i * cellWidth, 0) for i in range(numBottom)]
+        self.rightCells = [cellAt(rightX, 2), cellAt(rightX, 1)]
 
     def setCellsAvailable(self, cell_list, available):
         for cell in cell_list:
