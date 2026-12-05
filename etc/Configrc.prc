@@ -101,3 +101,9 @@ server-data-folder data
 # TEMPORARY
 skip-friend-quest true
 skip-phone-quest true
+
+# Wandering NPC Toons (AI): random Toons that walk around playgrounds and streets.
+# Admins can also change these in game with ~npcToons or the admin menu's Fun tab.
+want-wander-toons #t
+wander-toons-per-playground 8
+wander-toons-per-street 6

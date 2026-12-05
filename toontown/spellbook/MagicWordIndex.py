@@ -1263,6 +1263,37 @@ class BeanRain(MagicWord):
         return "It's raining jellybeans on {0} Toon{1}!".format(len(toons), "" if len(toons) == 1 else "s")
 
 
+class NpcToons(MagicWord):
+    aliases = ["wandertoons", "npctoon", "fakeplayers"]
+    desc = "Wandering NPC Toons in playgrounds and streets: on, off, status, or a number per playground " \
+           "(and optionally a second number per street)."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("mode", str, False, "status"), ("street", int, False, -1)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import WanderToonGlobals
+        mgr = getattr(self.air, 'wanderToonMgr', None)
+        if not mgr:
+            return "The wandering Toon manager isn't running."
+        mode = args[0].lower()
+        street = args[1]
+        if mode in ("on", "start", "yes", "true"):
+            mgr.setEnabled(True)
+        elif mode in ("off", "stop", "no", "false", "none"):
+            mgr.setEnabled(False)
+            return "Wandering Toons are off."
+        elif mode.isdigit():
+            mgr.setCounts(int(mode), street if street >= 0 else None)
+        elif mode != "status":
+            return "Use on, off, status, or a number (up to {0}).".format(WanderToonGlobals.MAX_PER_AREA)
+        if not mgr.enabled:
+            return "Wandering Toons are off. Use ~npcToons on to bring them back."
+        return "Wandering Toons are on: {0} per playground, {1} per street, {2} in all across {3} areas.".format(
+            mgr.playgroundCount, mgr.streetCount, mgr.getTotal(), mgr.getAreaCount())
+
+
 class Invasion(MagicWord):
     aliases = ["coginvasion", "startinvasion"]
     desc = "Starts a Cog invasion: a Cog name (like f, cc, tm), random, or stop. Add a number of Cogs, and " \
