@@ -6,6 +6,20 @@ import math
 import re
 
 class OTPBase(ShowBase):
+    # The game's camera FOVs were all tuned for 4:3 screens, as horizontal
+    # angles. Panda keeps the horizontal FOV fixed when the window gets wider,
+    # which crops the top and bottom off a widescreen view (everything looks
+    # zoomed in). Instead we keep the 4:3 vertical FOV, so wider windows just
+    # see more to the sides.
+    FovReferenceAspect = 4.0 / 3.0
+
+    def setCamFov(self, fov):
+        halfV = math.atan(math.tan(math.radians(fov) / 2.0) / self.FovReferenceAspect)
+        self.camLens.setMinFov(math.degrees(halfV) * 2.0)
+
+    def getCamFov(self):
+        halfV = math.radians(self.camLens.getMinFov()) / 2.0
+        return math.degrees(math.atan(math.tan(halfV) * self.FovReferenceAspect)) * 2.0
 
     def __init__(self, windowType = None):
         self.wantEnviroDR = False
