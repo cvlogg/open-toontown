@@ -47,6 +47,7 @@ class ToonBase(OTPBase.OTPBase):
                 pass
 
             sys.exit(1)
+        self.fitWindowToDesktop()
         self.disableShowbaseMouse()
         base.debugRunningMultiplier /= OTPGlobals.ToonSpeedFactor
         self.toonChatSounds = ConfigVariableBool('toon-chat-sounds', 1).value
@@ -148,6 +149,38 @@ class ToonBase(OTPBase.OTPBase):
         self.oldY = max(1, base.win.getYSize())
         self.aspectRatio = float(self.oldX) / self.oldY
         return
+
+    # Room a window needs beyond its client area: side borders, plus the
+    # title bar, bottom border and the Windows taskbar.
+    WindowedWidthMargin = 16
+    WindowedHeightMargin = 90
+
+    def fitWindowedSize(self, width, height):
+        # A window as big as the whole monitor hides its title bar off-screen
+        # and Windows treats it as fullscreen (covering the taskbar), so keep
+        # windowed sizes inside the desktop.
+        displayWidth = self.pipe.getDisplayWidth() if self.pipe else 0
+        displayHeight = self.pipe.getDisplayHeight() if self.pipe else 0
+        if displayWidth > 0:
+            width = min(width, displayWidth - self.WindowedWidthMargin)
+        if displayHeight > 0:
+            height = min(height, displayHeight - self.WindowedHeightMargin)
+        return (max(1, width), max(1, height))
+
+    def fitWindowToDesktop(self):
+        if not self.win:
+            return
+        props = self.win.getProperties()
+        if props.getFullscreen() or props.getParentWindow():
+            return
+        width, height = props.getXSize(), props.getYSize()
+        fitWidth, fitHeight = self.fitWindowedSize(width, height)
+        if (fitWidth, fitHeight) != (width, height):
+            self.notify.info('Shrinking window from %sx%s to %sx%s to fit the desktop' % (width, height, fitWidth, fitHeight))
+            newProps = WindowProperties()
+            newProps.setSize(fitWidth, fitHeight)
+            newProps.setOrigin(-2, -2)
+            self.win.requestProperties(newProps)
 
     def windowEvent(self, win):
         OTPBase.OTPBase.windowEvent(self, win)

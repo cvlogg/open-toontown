@@ -330,6 +330,8 @@ class DisplaySettingsDialog(DirectFrame, StateData.StateData):
         self.notify.debug('  FULLSCREEN: %s' % bool(fullscreen))
         self.notify.debug('  X SIZE:     %s' % width)
         self.notify.debug('  Y SIZE:     %s' % height)
+        if not fullscreen and not embedded:
+            width, height = base.fitWindowedSize(width, height)
         if self.current_pipe == pipe and bool(self.current_properties.getParentWindow()) == bool(embedded) and self.current_properties.getFullscreen() == fullscreen and self.current_properties.getXSize() == width and self.current_properties.getYSize() == height:
             self.notify.info('DISPLAY NO CHANGE REQUIRED')
             state = True
@@ -338,6 +340,8 @@ class DisplaySettingsDialog(DirectFrame, StateData.StateData):
             properties.setSize(width, height)
             properties.setFullscreen(fullscreen)
             properties.setParentWindow(0)
+            if not fullscreen:
+                properties.setOrigin(-2, -2)
             if embedded:
                 properties = base.appRunner.windowProperties
             original_sort = base.win.getSort()
