@@ -10,14 +10,15 @@ toon wears the badge". Every client that has this code draws the badge on any
 toon with those gloves, so other players on your server see it too, and it
 survives logging out because the DNA is saved in the database.
 
-The badge is an original drawing made at runtime (no texture files needed):
-a white disc with a navy ring, a smiling face with a cap, and "MAGIC CAT"
-written around the edge.
+The badge uses magic_cat_badge.png next to this file. If that file is
+missing, it falls back to a drawing made at runtime: a white disc with a navy
+ring, a smiling face with a cap, and "MAGIC CAT" written around the edge.
 """
 
 import math
+import os
 
-from panda3d.core import (CardMaker, NodePath, PNMImage, SamplerState, Texture, TextNode,
+from panda3d.core import (CardMaker, Filename, NodePath, PNMImage, SamplerState, Texture, TextNode,
                           TransparencyAttrib, Vec3)
 
 # allColorsList index of the game's "black" (0.3, 0.3, 0.35).
@@ -60,7 +61,15 @@ LIFT = 0.0      # extra height, in head radii
 X_MAX = 1.4
 TEX_H = 256
 
+# Nick's badge image (transparent around the disc). Cropped so the disc fills
+# the image height and the brim sticks out on the right; IMAGE_X_MAX is where
+# the right edge lands in disc radii. If the file is missing we fall back to
+# the drawing below.
+IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'magic_cat_badge.png')
+IMAGE_X_MAX = 1.178
+
 _texture = None
+_usingImage = False
 
 
 def _smooth(d, aa):
@@ -107,10 +116,33 @@ def _navyDist(x, y):
     return d
 
 
+def _loadImageTexture():
+    if not os.path.exists(IMAGE_PATH):
+        return None
+    img = PNMImage()
+    if not img.read(Filename.fromOsSpecific(IMAGE_PATH)):
+        return None
+    if not img.hasAlpha():
+        img.addAlpha()
+        img.alphaFill(1)
+    tex = Texture('magicCatBadge')
+    tex.load(img)
+    return tex
+
+
 def getBadgeTexture():
-    global _texture
+    global _texture, _usingImage
     if _texture is not None:
         return _texture
+    tex = _loadImageTexture()
+    if tex is not None:
+        _usingImage = True
+        tex.setWrapU(SamplerState.WM_clamp)
+        tex.setWrapV(SamplerState.WM_clamp)
+        tex.setMinfilter(SamplerState.FT_linear_mipmap_linear)
+        tex.setMagfilter(SamplerState.FT_linear)
+        _texture = tex
+        return tex
     # Power-of-two size (some renderers ignore other sizes); pixels are just
     # a little wider than tall, which the card's frame stretches back.
     w = TEX_H * 2
@@ -154,10 +186,14 @@ def _getFont():
 def makeBadge():
     """Builds the badge, 2 units tall, centered on the disc, facing -Y."""
     root = NodePath(BADGE_NODE_NAME)
+    tex = getBadgeTexture()
     cm = CardMaker('magicCatDisc')
-    cm.setFrame(-1, X_MAX, -1, 1)
+    cm.setFrame(-1, IMAGE_X_MAX if _usingImage else X_MAX, -1, 1)
     card = root.attachNewNode(cm.generate())
-    card.setTexture(getBadgeTexture(), 1)
+    card.setTexture(tex, 1)
+    if _usingImage:
+        # The image already has its own ring text.
+        return _finishBadge(root)
 
     # "MAGIC CAT" all the way around the ring, reading clockwise from the top.
     font = _getFont()
@@ -184,7 +220,10 @@ def makeBadge():
         letter.setPos(0, 0, 0.862 - 0.04)
 
     textRoot.flattenStrong()
+    return _finishBadge(root)
 
+
+def _finishBadge(root):
     root.setTransparency(TransparencyAttrib.MDual)
     root.setLightOff(1)
     root.setTwoSided(True)
