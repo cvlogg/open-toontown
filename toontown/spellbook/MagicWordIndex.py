@@ -871,8 +871,8 @@ class NearestBuilding(MagicWord):
 
 
 class AdminMenu(MagicWord):
-    aliases = ["admin", "adminpanel"]
-    desc = "Opens or closes the admin menu. F8 does the same."
+    aliases = ["admin", "adminpanel", "am"]
+    desc = "Opens or closes the admin menu window. F8 does the same."
     execLocation = MagicWordConfig.EXEC_LOC_CLIENT
     accessLevel = 'ADMIN'
     administrative = True
@@ -881,8 +881,8 @@ class AdminMenu(MagicWord):
     def handleWord(self, invoker, avId, toon, *args):
         from toontown.admin import AdminMenu as AdminMenuModule
         if not AdminMenuModule.toggleAdminMenu():
-            return "You don't have access to the admin menu."
-        return "Admin menu opened." if AdminMenuModule.getAdminMenu().isOpen() else "Admin menu closed."
+            return AdminMenuModule.getAdminMenu().lastError or "Couldn't open the admin menu."
+        return "Opened the admin menu window." if AdminMenuModule.getAdminMenu().isOpen() else "Admin menu closed."
 
 
 class NudgeBuilding(MagicWord):

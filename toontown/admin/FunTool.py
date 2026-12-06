@@ -11,18 +11,13 @@ where you are.
 
 import re
 
-from panda3d.core import TextNode
-
 from direct.directnotify import DirectNotifyGlobal
-from direct.gui.DirectGui import DGG, DirectEntry
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.InputStateGlobal import inputState
 
 from otp.otpbase import OTPGlobals
-from toontown.admin.AdminMenu import (BUTTON_ACTIVE_COLOR, BUTTON_COLOR, TEXT_COLOR, AdminTool, makeButton,
-                                      makeLabel)
+from toontown.admin.AdminMenu import destroyWidgets, HINT_COLOR, AdminTool, makeButton, makeLabel, setActive
 from toontown.spellbook import MagicWordConfig
-from toontown.toonbase import ToontownGlobals
 
 notify = DirectNotifyGlobal.directNotify.newCategory('FunTool')
 
@@ -193,41 +188,54 @@ class FunTool(AdminTool):
         self.targetLabel = None
         self.statusLabel = None
         self.entry = None
+        self.rows = None
+        self.tk = None
 
     def enter(self, panel):
         AdminTool.enter(self, panel)
         mwm = getattr(base.cr, 'magicWordManager', None)
         self.clickedAvId = getattr(mwm, 'lastClickedAvId', 0) if mwm else 0
         self.accept(MagicWordConfig.CLICKED_NAMETAG_MESSAGE_NAME, self.__handleClickedNametag)
+        import tkinter as tk
+        self.tk = tk
+        categories = tk.Frame(panel)
+        categories.pack(side=tk.TOP, fill=tk.X, pady=(2, 6))
         self.categoryButtons = []
         for i, (name, actions) in enumerate(self.categories):
-            button = makeButton(panel, name, self.selectCategory, (0.1 + 0.165 * i, 0, -0.03), width=0.155,
-                                extraArgs=[i], scale=0.038)
+            button = makeButton(categories, name, self.selectCategory, extraArgs=[i])
+            button.grid(row=0, column=i, sticky='ew', padx=(0 if i == 0 else 3, 0))
+            categories.grid_columnconfigure(i, weight=1, uniform='categories')
             self.categoryButtons.append(button)
-            self.widgets.append(button)
-        self.widgets.append(makeLabel(panel, 'Target:', (0.04, 0, -0.115), scale=0.035))
+        targets = tk.Frame(panel)
+        targets.pack(side=tk.TOP, fill=tk.X)
+        makeLabel(targets, 'Target:', bold=True).grid(row=0, column=0, padx=(0, 6))
         self.targetButtons = {}
         for i, (target, text) in enumerate(TARGETS):
-            button = makeButton(panel, text, self.selectTarget, (0.245 + 0.155 * i, 0, -0.115), width=0.145,
-                                extraArgs=[target], scale=0.035)
+            button = makeButton(targets, text, self.selectTarget, extraArgs=[target])
+            button.grid(row=0, column=i + 1, sticky='ew', padx=(0 if i == 0 else 3, 0))
+            targets.grid_columnconfigure(i + 1, weight=1, uniform='targets')
             self.targetButtons[target] = button
-            self.widgets.append(button)
-        self.targetLabel = makeLabel(panel, '', (0.04, 0, -0.165), scale=0.028, wordwrap=26)
-        self.widgets.append(self.targetLabel)
-        self.statusLabel = makeLabel(panel, '', (0.04, 0, -0.78), scale=0.03, wordwrap=27)
-        self.widgets.append(self.statusLabel)
+        self.targetLabel = makeLabel(panel, '', fg=HINT_COLOR)
+        self.targetLabel.pack(side=tk.TOP, fill=tk.X, pady=(4, 6))
+        self.rows = tk.Frame(panel)
+        self.rows.pack(side=tk.TOP, fill=tk.X)
+        self.rows.grid_columnconfigure(0, weight=3)
+        self.rows.grid_columnconfigure(1, weight=1)
+        self.statusLabel = makeLabel(panel, '')
+        self.statusLabel.pack(side=tk.BOTTOM, fill=tk.X, pady=(6, 0))
+        self.widgets = [categories, targets, self.targetLabel, self.rows, self.statusLabel]
         self.selectTarget(self.target)
         self.selectCategory(self.categoryIndex)
 
     def exit(self):
         self.__clearRows()
-        for widget in self.widgets:
-            widget.destroy()
+        destroyWidgets(self.widgets)
         self.widgets = []
         self.categoryButtons = []
         self.targetButtons = {}
         self.targetLabel = None
         self.statusLabel = None
+        self.rows = None
         AdminTool.exit(self)
 
     # Layout
@@ -235,35 +243,43 @@ class FunTool(AdminTool):
     def selectCategory(self, index):
         self.categoryIndex = index
         for i, button in enumerate(self.categoryButtons):
-            button['frameColor'] = BUTTON_ACTIVE_COLOR if i == index else BUTTON_COLOR
+            setActive(button, i == index)
         self.__clearRows()
         name, actions = self.categories[index]
-        y = -0.24
+        row = 0
         for action in actions:
             if action.options:
-                option = makeButton(self.panel, action.getText(), self.__cycle, (0.3, 0, y), width=0.52,
-                                    extraArgs=[action], scale=0.036)
-                go = makeButton(self.panel, 'Go', self.run, (0.7, 0, y), width=0.2, extraArgs=[action], scale=0.036)
+                # Click the left button to cycle through the choices, then Go.
+                option = makeButton(self.rows, action.getText(), self.__cycle, extraArgs=[action], anchor='w')
+                go = makeButton(self.rows, 'Go', self.run, extraArgs=[action], width=6)
+                option.grid(row=row, column=0, sticky='ew', pady=2)
+                go.grid(row=row, column=1, sticky='ew', padx=(4, 0), pady=2)
                 action.button = option
                 self.rowWidgets.extend([option, go])
             else:
-                button = makeButton(self.panel, action.getText(), self.run, (0.43, 0, y), width=0.78,
-                                    extraArgs=[action], scale=0.036)
+                button = makeButton(self.rows, action.getText(), self.run, extraArgs=[action])
+                button.grid(row=row, column=0, columnspan=2, sticky='ew', pady=2)
                 self.rowWidgets.append(button)
-            y -= 0.072
+            row += 1
         if name == 'Admin':
-            self.entry = DirectEntry(
-                parent=self.panel, relief=DGG.SUNKEN, frameColor=(0.9, 0.9, 0.95, 1), scale=0.035,
-                pos=(0.05, 0, y - 0.01), width=15, numLines=1, focus=0, initialText='',
-                text_font=ToontownGlobals.getInterfaceFont(), command=self.__announce,
-                backgroundFocus=0)
-            send = makeButton(self.panel, 'Announce', self.__announce, (0.7, 0, y), width=0.2, scale=0.032)
+            tk = self.tk
+            self.entry = tk.Entry(self.rows)
+            self.entry.bind('<Return>', lambda e: self.__announce())
+            send = makeButton(self.rows, 'Announce', self.__announce)
+            self.entry.grid(row=row, column=0, sticky='ew', pady=(8, 2), ipady=3)
+            send.grid(row=row, column=1, sticky='ew', padx=(4, 0), pady=(8, 2))
             self.rowWidgets.extend([self.entry, send])
+        if self.rowWidgets:
+            makeLabel(self.rows, 'Buttons with a choice: click the left part to change it, then Go.',
+                      fg=HINT_COLOR).grid(row=row + 1, column=0, columnspan=2, sticky='ew', pady=(8, 0))
         self.__updateTargetLabel()
 
     def __clearRows(self):
-        for widget in self.rowWidgets:
-            widget.destroy()
+        if self.rows is not None:
+            try:
+                destroyWidgets(self.rows.winfo_children())
+            except Exception:
+                pass
         self.rowWidgets = []
         self.entry = None
         for name, actions in self.categories:
@@ -278,7 +294,7 @@ class FunTool(AdminTool):
     def selectTarget(self, target):
         self.target = target
         for key, button in self.targetButtons.items():
-            button['frameColor'] = BUTTON_ACTIVE_COLOR if key == target else BUTTON_COLOR
+            setActive(button, key == target)
         self.__updateTargetLabel()
 
     def __handleClickedNametag(self, avatar):
@@ -291,7 +307,7 @@ class FunTool(AdminTool):
         return av.getName() if av is not None and hasattr(av, 'getName') else None
 
     def __updateTargetLabel(self):
-        if not self.targetLabel:
+        if not self.targetLabel or not self.targetLabel.winfo_exists():
             return
         if self.target == TARGET_CLICKED:
             name = self.__getClickedName()
@@ -305,7 +321,7 @@ class FunTool(AdminTool):
         self.targetLabel['text'] = text + ' Rows marked (here) always act where you are.'
 
     def setStatus(self, text):
-        if self.statusLabel:
+        if self.statusLabel and self.statusLabel.winfo_exists():
             self.statusLabel['text'] = text
 
     # Sending
@@ -327,7 +343,7 @@ class FunTool(AdminTool):
         if not text:
             self.setStatus('Type the announcement first.')
             return
-        self.entry.enterText('')
+        self.entry.delete(0, 'end')
         self.sendWord('announce ' + text, False)
 
     def sendWord(self, word, targeted):
