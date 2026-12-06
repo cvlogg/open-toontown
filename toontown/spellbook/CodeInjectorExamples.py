@@ -1,5 +1,5 @@
 """
-Ready-to-run snippets for the code injector's Examples menu.
+Ready-to-run snippets for the Python Injector window's Examples menu.
 
 Each entry is (button label, code). All of them only change your own client,
 except the emote, which plays through the normal animation broadcast.
