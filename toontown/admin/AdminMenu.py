@@ -1,58 +1,89 @@
 """
-The in-game admin menu.
+The admin menu, in its own desktop window outside the Toontown window.
 
-Open it with F8 or the ~adminMenu magic word. It is only available to
+Open it with F8 or the ~adminMenu (~am) magic word. It is only available to
 avatars at ADMIN access or above; the AI still checks every request a tool
 sends, so the menu itself grants nothing.
 
-The menu is a list of tools. A tool is an AdminTool subclass: it gets a
-panel to draw its controls into and is entered and exited as the admin
-switches tools or closes the menu. To add one, subclass AdminTool and add it
-to AdminMenu.ToolClasses.
+Like the Python Injector, the window is a Tkinter window living in the game's
+own process: Panda's task manager pumps the Tk event loop every frame, so the
+tools run on the game's main thread. The window holds the tabs, buttons and
+status text; clicking and dragging objects still happens in the game window.
+
+The menu is a list of tools. A tool is an AdminTool subclass: it gets a Tk
+frame to put its controls in and is entered and exited as the admin switches
+tabs or closes the menu. To add one, subclass AdminTool and add it to
+AdminMenu.ToolClasses.
 """
 
-from panda3d.core import TextNode
+import sys
+import traceback
 
 from direct.directnotify import DirectNotifyGlobal
-from direct.gui.DirectGui import DGG, DirectButton, DirectFrame, DirectLabel
 from direct.showbase.DirectObject import DirectObject
 
 from otp.otpbase import OTPGlobals
-from toontown.toonbase import ToontownGlobals
 
 MENU_HOTKEY = 'f8'
 MENU_ACCESS_LEVEL = OTPGlobals.AccessLevelName2Int['ADMIN']
+TASK_NAME = 'adminMenuTkLoop'
 
-PANEL_COLOR = (0.12, 0.14, 0.2, 0.88)
-BUTTON_COLOR = (0.28, 0.33, 0.45, 1)
-BUTTON_ACTIVE_COLOR = (0.95, 0.7, 0.2, 1)
-TEXT_COLOR = (1, 1, 1, 1)
-
-
-def makeButton(parent, text, command, pos, width=0.36, extraArgs=None, scale=0.045):
-    """A flat button sized for the admin panels; width is in aspect2d units."""
-    return DirectButton(
-        parent=parent, relief=DGG.FLAT, frameColor=BUTTON_COLOR,
-        frameSize=(-width / 2 / scale, width / 2 / scale, -0.55, 1.05),
-        text=text, text_fg=TEXT_COLOR, text_font=ToontownGlobals.getInterfaceFont(),
-        scale=scale, pos=pos, command=command, extraArgs=extraArgs or [],
-        pressEffect=1, rolloverSound=None)
+WINDOW_SIZE = '470x640'
+BUTTON_COLOR = None  # The platform's normal button colour.
+BUTTON_ACTIVE_COLOR = '#f5b335'
+HINT_COLOR = '#666666'
+WRAP = 430
 
 
-def makeLabel(parent, text, pos, scale=0.04, align=TextNode.ALeft, wordwrap=None):
-    return DirectLabel(
-        parent=parent, relief=None, text=text, text_fg=TEXT_COLOR, text_align=align,
-        text_font=ToontownGlobals.getInterfaceFont(), text_wordwrap=wordwrap,
-        scale=scale, pos=pos)
+def getUiFont(size=10, bold=False):
+    return ('Segoe UI' if sys.platform == 'win32' else 'Helvetica', size, 'bold' if bold else 'normal')
+
+
+def makeButton(parent, text, command, extraArgs=None, width=None, **kw):
+    """A Tk button that calls command(*extraArgs). The caller places it with grid or pack."""
+    import tkinter as tk
+    args = list(extraArgs or [])
+    options = dict(text=text, command=lambda: command(*args), font=getUiFont())
+    if width:
+        options['width'] = width
+    options.update(kw)
+    return tk.Button(parent, **options)
+
+
+def makeLabel(parent, text, wrap=WRAP, size=10, bold=False, fg=None):
+    import tkinter as tk
+    options = dict(text=text, anchor='w', justify=tk.LEFT, wraplength=wrap, font=getUiFont(size, bold))
+    if fg:
+        options['fg'] = fg
+    return tk.Label(parent, **options)
+
+
+def setActive(button, active):
+    """Shows a tab or choice button as the selected one."""
+    import tkinter as tk
+    if active:
+        button.configure(bg=BUTTON_ACTIVE_COLOR, activebackground=BUTTON_ACTIVE_COLOR, relief=tk.SUNKEN)
+    else:
+        default = button.master.cget('bg')
+        button.configure(bg=default, activebackground=default, relief=tk.RAISED)
+
+
+def destroyWidgets(widgets):
+    """Destroys Tk widgets, ignoring ones Tk already tore down with the window."""
+    for widget in widgets:
+        try:
+            widget.destroy()
+        except Exception:
+            pass
 
 
 def isOverGui():
-    """True when the mouse is over a DirectGui widget, so world clicks should be ignored."""
+    """True when the mouse is over an in-game DirectGui widget, so world clicks should be ignored."""
     return base.mouseWatcherNode.hasMouse() and base.mouseWatcherNode.getOverRegion() is not None
 
 
 class AdminTool(DirectObject):
-    """Base class for admin menu tools."""
+    """Base class for admin menu tools. panel is the Tk frame the tool draws into."""
     name = 'Tool'
 
     def __init__(self, menu):
@@ -80,11 +111,16 @@ class AdminMenu(DirectObject):
         from toontown.admin.BuildingMoverTool import BuildingMoverTool
         from toontown.admin.FunTool import FunTool
         self.ToolClasses = [BuildingMoverTool, FunTool]
-        self.frame = None
+        self.tk = None
+        self.window = None
+        self.ownsLoop = False
         self.toolButtons = []
         self.toolPanel = None
         self.tools = []
         self.currentTool = None
+        self.onTop = None
+        # Why the last open() failed, for the magic word to show.
+        self.lastError = None
 
     @staticmethod
     def canOpen():
@@ -96,7 +132,7 @@ class AdminMenu(DirectObject):
         return accessLevel >= MENU_ACCESS_LEVEL or bool(mgr and mgr.canEdit())
 
     def isOpen(self):
-        return self.frame is not None
+        return self.window is not None
 
     def toggle(self):
         if self.isOpen():
@@ -105,52 +141,136 @@ class AdminMenu(DirectObject):
             self.open()
 
     def open(self):
+        self.lastError = None
         if self.isOpen():
+            self.bringToFront()
             return True
         if not self.canOpen():
+            self.lastError = "You don't have access to the admin menu."
             return False
-        self.frame = DirectFrame(
-            parent=base.a2dTopLeft, relief=DGG.FLAT, frameColor=PANEL_COLOR,
-            frameSize=(0, 0.86, -1.04, 0), pos=(0.03, 0, -0.2))
-        makeLabel(self.frame, 'Admin Menu', (0.04, 0, -0.07), scale=0.055)
-        closeButton = makeButton(self.frame, 'X', self.close, (0.79, 0, -0.065), width=0.08)
-        closeButton.setColorScale(1, 0.7, 0.7, 1)
-        self.toolButtons = []
+        try:
+            import tkinter as tk
+        except ImportError:
+            self.lastError = "Can't open the admin menu: this Python has no Tkinter. " \
+                             "Reinstall Python with the 'tcl/tk and IDLE' option ticked."
+            return False
+        try:
+            self.__makeWindow(tk)
+        except Exception as e:
+            self.notify.warning('Could not open the admin menu window:\n%s' % traceback.format_exc())
+            self.lastError = "Couldn't open the admin menu window: %s" % e
+            self.__destroyWindow()
+            return False
+        return True
+
+    def __makeWindow(self, tk):
+        self.tk = tk
+        # Reuse Panda's own Tk root when the game was started with want-tk; it already pumps it.
+        tkRoot = getattr(base, 'tkRoot', None)
+        self.ownsLoop = tkRoot is None
+        self.window = tk.Tk() if tkRoot is None else tk.Toplevel(tkRoot)
+        self.window.title('Admin Menu')
+        self.window.geometry(WINDOW_SIZE)
+        self.window.minsize(400, 480)
+        self.window.protocol('WM_DELETE_WINDOW', self.close)
+        # F8 closes the menu from this window too, since the game doesn't see keys while it has focus.
+        self.window.bind('<F8>', lambda e: self.close())
+
+        header = tk.Frame(self.window)
+        header.pack(side=tk.TOP, fill=tk.X, padx=8, pady=(8, 2))
+        makeLabel(header, 'Admin Menu', size=14, bold=True).pack(side=tk.LEFT)
+        self.onTop = tk.BooleanVar(master=self.window, value=True)
+        tk.Checkbutton(header, text='Always on top', variable=self.onTop, font=getUiFont(),
+                       command=self.updateOnTop).pack(side=tk.RIGHT)
+
+        tabs = tk.Frame(self.window)
+        tabs.pack(side=tk.TOP, fill=tk.X, padx=8, pady=4)
         self.tools = [cls(self) for cls in self.ToolClasses]
+        self.toolButtons = []
         for i, tool in enumerate(self.tools):
-            button = makeButton(self.frame, tool.name, self.selectTool, (0.21 + 0.4 * (i % 2), 0, -0.16 - 0.08 * (i // 2)),
-                                extraArgs=[i])
+            button = makeButton(tabs, tool.name, self.selectTool, extraArgs=[i], font=getUiFont(11, True))
+            button.grid(row=0, column=i, sticky='ew', padx=(0 if i == 0 else 4, 0))
+            tabs.grid_columnconfigure(i, weight=1, uniform='tabs')
             self.toolButtons.append(button)
-        rows = (len(self.tools) + 1) // 2
-        self.toolPanel = DirectFrame(parent=self.frame, relief=None, pos=(0, 0, -0.14 - 0.08 * rows))
+
+        tk.Frame(self.window, height=2, bd=1, relief=tk.SUNKEN).pack(side=tk.TOP, fill=tk.X, padx=8, pady=4)
+        self.toolPanel = tk.Frame(self.window)
+        self.toolPanel.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8, pady=(2, 8))
+
+        self.updateOnTop()
+        if self.ownsLoop:
+            taskMgr.add(self.__tkLoop, TASK_NAME)
         self.accept(localAvatar.uniqueName('disable'), self.close)
         if self.tools:
             self.selectTool(0)
-        return True
+
+    def __tkLoop(self, task):
+        if self.window is None:
+            return task.done
+        try:
+            self.window.update()
+            if not self.window.winfo_exists():
+                raise self.tk.TclError('window destroyed')
+        except self.tk.TclError:
+            # Tk itself shut the window down; tidy up the tools.
+            self.window = None
+            self.close()
+            return task.done
+        return task.cont
+
+    def updateOnTop(self):
+        if self.window is not None and self.onTop is not None:
+            self.window.attributes('-topmost', bool(self.onTop.get()))
+
+    def bringToFront(self):
+        if self.window is None:
+            return
+        try:
+            self.window.deiconify()
+            self.window.lift()
+            self.window.focus_force()
+        except self.tk.TclError:
+            pass
 
     def close(self):
-        if not self.isOpen():
+        if self.window is None and not self.tools:
             return
         self.__exitCurrentTool()
         for tool in self.tools:
-            tool.destroy()
+            try:
+                tool.destroy()
+            except Exception:
+                self.notify.warning('Error closing %s:\n%s' % (tool.name, traceback.format_exc()))
         self.tools = []
         self.toolButtons = []
-        self.frame.destroy()
-        self.frame = None
         self.toolPanel = None
+        self.__destroyWindow()
         self.ignoreAll()
+
+    def __destroyWindow(self):
+        taskMgr.remove(TASK_NAME)
+        window, self.window = self.window, None
+        if window is not None:
+            try:
+                window.destroy()
+            except Exception:
+                pass
 
     def selectTool(self, index):
         self.__exitCurrentTool()
+        for child in self.toolPanel.winfo_children():
+            child.destroy()
         for i, button in enumerate(self.toolButtons):
-            button['frameColor'] = BUTTON_ACTIVE_COLOR if i == index else BUTTON_COLOR
+            setActive(button, i == index)
         self.currentTool = self.tools[index]
         self.currentTool.enter(self.toolPanel)
 
     def __exitCurrentTool(self):
         if self.currentTool:
-            self.currentTool.exit()
+            try:
+                self.currentTool.exit()
+            except Exception:
+                self.notify.warning('Error leaving %s:\n%s' % (self.currentTool.name, traceback.format_exc()))
             self.currentTool = None
 
 
@@ -165,11 +285,12 @@ def getAdminMenu():
 
 
 def toggleAdminMenu():
-    """Hotkey and magic word entry point. Returns False if the local avatar may not open it."""
-    if not AdminMenu.canOpen():
-        return False
-    getAdminMenu().toggle()
-    return True
+    """Hotkey and magic word entry point. Returns False if the menu could not be opened (see lastError)."""
+    menu = getAdminMenu()
+    if menu.isOpen():
+        menu.close()
+        return True
+    return menu.open()
 
 
 class AdminMenuHotkey(DirectObject):
@@ -177,7 +298,16 @@ class AdminMenuHotkey(DirectObject):
 
     def __init__(self):
         DirectObject.__init__(self)
-        self.accept(MENU_HOTKEY, toggleAdminMenu)
+        self.accept(MENU_HOTKEY, self.__toggle)
+
+    def __toggle(self):
+        if not AdminMenu.canOpen():
+            return
+        if not toggleAdminMenu() and _menu is not None and _menu.lastError:
+            try:
+                localAvatar.setSystemMessage(0, _menu.lastError)
+            except Exception:
+                pass
 
     def destroy(self):
         self.ignoreAll()
