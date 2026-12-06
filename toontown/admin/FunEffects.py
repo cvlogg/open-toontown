@@ -250,28 +250,52 @@ def makeRain():
 _running = []
 
 
-def _track(ival, cleanup):
-    entry = [ival, cleanup]
+def _track(ival, cleanup, watch=()):
+    """
+    Plays an effect and runs cleanup when it ends. If any node in watch is
+    removed first (the toon or Cog left, logged off or was deleted), the effect
+    stops right away: its lerps and sounds would otherwise run on an empty
+    NodePath and crash the client.
+    """
+    entry = [ival, cleanup, None]
 
     def done():
-        if entry in _running:
-            _running.remove(entry)
-        cleanup()
+        _stop(entry, finished=True)
 
     seq = Sequence(ival, Func(done))
     entry[0] = seq
     _running.append(entry)
+    watch = [node for node in watch if node is not None]
+    if watch:
+        def check(task):
+            for node in watch:
+                if node.isEmpty():
+                    _stop(entry)
+                    return task.done
+            return task.cont
+
+        entry[2] = taskMgr.add(check, 'funEffectWatch-%d' % id(entry), sort=-60)
     seq.start()
 
 
-def stopAll():
-    for ival, cleanup in list(_running):
+def _stop(entry, finished=False):
+    if entry not in _running:
+        return
+    _running.remove(entry)
+    ival, cleanup, watchTask = entry
+    if watchTask is not None:
+        taskMgr.remove(watchTask)
+    if not finished:
         ival.pause()
-        try:
-            cleanup()
-        except Exception:
-            pass
-    del _running[:]
+    try:
+        cleanup()
+    except Exception:
+        notify.warning('Effect cleanup failed.')
+
+
+def stopAll():
+    for entry in list(_running):
+        _stop(entry)
 
 
 def dropProp(toon, name, getSize=lambda: 1.0):
@@ -311,7 +335,7 @@ def dropProp(toon, name, getSize=lambda: 1.0):
         _removeProp(prop)
 
     prop.setTransparency(1)
-    _track(Parallel(*parts), cleanup)
+    _track(Parallel(*parts), cleanup, watch=[toon, geom])
 
 
 def _removeProp(prop):
@@ -349,7 +373,7 @@ def giantCharacter(toon, name):
 
     _track(Sequence(LerpScaleInterval(char, 1.0, scale, startScale=0.01, blendType='easeOut'),
                     Wait(FunGlobals.GIANT_CHARACTER_TIME),
-                    LerpScaleInterval(char, 0.8, 0.01, blendType='easeIn')), cleanup)
+                    LerpScaleInterval(char, 0.8, 0.01, blendType='easeIn')), cleanup, watch=[char])
 
 
 def beanRain(toon, count=40, radius=18.0, time=4.0):
@@ -446,4 +470,4 @@ def cogDeath(suit):
         except Exception:
             pass
 
-    _track(Parallel(*parts), cleanup)
+    _track(Parallel(*parts), cleanup, watch=[deathSuit])
