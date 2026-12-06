@@ -1,4 +1,4 @@
-from panda3d.core import ModelNode, NodePath, Point3, TransformState, Vec3
+from panda3d.core import CollisionNode, GeomNode, ModelNode, NodePath, Point3, TransformState, Vec3
 
 from direct.directnotify import DirectNotifyGlobal
 
@@ -28,7 +28,8 @@ class BuildingLayoutView:
     """
     notify = DirectNotifyGlobal.directNotify.newCategory('BuildingLayoutView')
 
-    def __init__(self, layoutZoneId, root, extraRoots=(), preserveTransforms=False):
+    def __init__(self, layoutZoneId, root, extraRoots=(), preserveTransforms=False, modelObjects=False):
+        # modelObjects: root is a plain model (a Cog HQ), so index its named pieces instead of DNA objects.
         self.layoutZoneId = layoutZoneId
         self.root = root
         # {key: [NodePath, ...]}; landmarks have a "tb" and an "sb" node under one key.
@@ -43,7 +44,10 @@ class BuildingLayoutView:
         # {NodePath: (mover NodePath, object transform relative to the mover)}.
         # The mover is the node we set transforms on; today it is always the object itself.
         self.movers = {}
-        self.__index([root] + list(extraRoots), preserveTransforms)
+        if modelObjects:
+            self.__indexModel(root)
+        else:
+            self.__index([root] + list(extraRoots), preserveTransforms)
         _activeViews.append(self)
         mgr = getattr(base.cr, 'buildingLayoutMgr', None)
         if mgr:
@@ -151,6 +155,70 @@ class BuildingLayoutView:
                 # so it can still be moved live after the playground is flattened.
                 np.node().setPreserveTransform(ModelNode.PTLocal)
             self.movers[np] = (np, TransformState.makeIdentity())
+
+    def __indexModel(self, root):
+        """
+        Indexes a plain model: every top-most piece small enough to drag (a prop, a crate stack, a
+        column), found by walking down from the root through the bigger groups (walls, the floor).
+        Collision groups and the sky are left alone.
+        """
+        counts = {}
+        rootBounds = root.getBounds()
+        # A group spanning half the area or more is structure (all the geometry, a building's shell), not a thing.
+        groupRadius = 0.5 * rootBounds.getRadius() if not rootBounds.isEmpty() else 0
+        stack = list(reversed(root.getChildren()))
+        while stack:
+            np = stack.pop()
+            name = np.getName()
+            lower = name.lower()
+            if np.node().isOfType(CollisionNode.getClassType()) or any(
+                    word in lower for word in BuildingLayoutGlobals.HQ_UNMOVABLE_WORDS):
+                continue
+            bounds = np.getBounds()
+            if bounds.isEmpty():
+                continue
+            isGeom = np.node().isOfType(GeomNode.getClassType())
+            if bounds.getRadius() > BuildingLayoutGlobals.MAX_MOVABLE_RADIUS or (
+                    not isGeom and (not name or bounds.getRadius() >= groupRadius)):
+                stack.extend(reversed(np.getChildren()))
+                continue
+            if not isGeom and np.find('**/+GeomNode').isEmpty():
+                continue
+            key = BuildingLayoutGlobals.makeHQKey(name)
+            np = self.__makePivot(np)
+            count = counts.get(key, 0)
+            counts[key] = count + 1
+            if count:
+                key = '%s#%d' % (key, count)
+            self.nodes[key] = [np]
+            self.nodeKeys[np.node()] = key
+            self.frames[np] = self.root
+            self.depths[key] = 0
+            self.originals[np] = np.getTransform(self.root)
+            self.movers[np] = (np, TransformState.makeIdentity())
+
+    @staticmethod
+    def __makePivot(np):
+        """
+        Model pieces usually have their origin at the model's origin, far from the piece itself, so
+        turning one would swing it around the whole area. Puts the piece under a pivot node at its
+        base centre and returns the pivot, which is what gets moved. Nothing moves on screen.
+        """
+        parent = np.getParent()
+        tight = np.getTightBounds(parent)
+        if not tight:
+            return np
+        low, high = tight
+        center = Point3((low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0, low[2])
+        if (center - np.getPos()).length() < 1.0:
+            return np
+        pivot = parent.attachNewNode(ModelNode(np.getName() + '-pivot'), np.getSort())
+        pivot.setPos(center)
+        np.wrtReparentTo(pivot)
+        if np.isStashed():
+            np.unstash()
+            pivot.stash()
+        return pivot
 
     # Queries
 
