@@ -87,8 +87,8 @@ class Action:
         value = option[1] if option else ''
         word = self.word.replace('{block}', '{{block}}').replace('{cogs}', '{{cogs}}').format(value)
         if '{cogs}' in word:
-            option = self.getOption()[0]
-            ids = 'all' if option == 'street' else _cogIds(option)
+            which = self.getOption()[1]
+            ids = 'all' if which == 'all' else _cogIds(which)
             if not ids:
                 return None
             word = word.replace('{cogs}', ids)
@@ -114,21 +114,30 @@ def _clickedWanderToon():
 
 
 def _cogIds(which):
-    """Comma-separated doIds of walking street Cogs: the nearest one, or every one nearby. '' if none."""
+    """
+    Comma-separated doIds of Cogs that can be destroyed: walking street and
+    playground Cogs, and Cogs out in a factory, mint, DA office or golf course
+    that aren't in a battle. The nearest one, or every one nearby. '' if none.
+    """
     from toontown.admin import FunGlobals
     try:
         from toontown.suit.DistributedSuit import DistributedSuit
         from toontown.suit.DistributedPlaygroundSuit import DistributedPlaygroundSuit
+        from toontown.suit.DistributedFactorySuit import DistributedFactorySuit
     except Exception:
         return ''
     here = base.localAvatar.getPos(render)
     found = []
     for do in list(base.cr.doId2do.values()):
-        if isinstance(do, DistributedPlaygroundSuit):
-            walking = do.fsm is not None and do.fsm.getCurrentState().getName() == 'Walk'
+        if isinstance(do, DistributedFactorySuit):
+            state = do.fsm.getCurrentState().getName() if getattr(do, 'fsm', None) else 'Off'
+            ok = state in ('Walk', 'Chase', 'Return') and not getattr(do, 'reserve', 0) \
+                and not do.isHidden()
+        elif isinstance(do, DistributedPlaygroundSuit):
+            ok = do.fsm is not None and do.fsm.getCurrentState().getName() == 'Walk'
         else:
-            walking = isinstance(do, DistributedSuit) and getattr(do, 'pathState', 1) == 1
-        if walking and not do.isEmpty():
+            ok = isinstance(do, DistributedSuit) and getattr(do, 'pathState', 1) == 1
+        if ok and not do.isEmpty():
             dist = (do.getPos(render) - here).length()
             found.append((dist, do.doId))
     found.sort()
@@ -175,7 +184,8 @@ def _makeCategories():
                    targeted=False),
         ]),
         ('Cogs', [
-            Action('Destroy Cogs', 'destroyCogs {cogs}', _opts('nearest', 'nearby', 'street'),
+            Action('Destroy Cogs', 'destroyCogs {cogs}',
+                   [('nearest', 'nearest'), ('nearby', 'nearby'), ('all here', 'all')],
                    targeted=False),
             Action('Invasion', 'invasion {0}', cogOptions, targeted=False),
             Action('Cog building', 'cogBuilding {0} 0 {block}', [('random', 'random')] + depts, targeted=False),
@@ -340,7 +350,7 @@ class FunTool(AdminTool):
         word = action.getWord()
         if word is None:
             if '{cogs}' in action.word:
-                self.setStatus('There are no walking Cogs near you.')
+                self.setStatus('There are no Cogs near you to destroy (Cogs in a battle are skipped).')
             elif '{clicked}' in (action.getOption() or ('', ''))[1]:
                 self.setStatus("Click an NPC Toon's name tag first.")
             else:
