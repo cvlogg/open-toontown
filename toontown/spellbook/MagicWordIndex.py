@@ -1520,8 +1520,9 @@ class CogSuit(MagicWord):
 
 class DestroyCogs(MagicWord):
     aliases = ["destroycog", "killcogs", "defeatcogs"]
-    desc = "Defeats street or playground Cogs where they stand, with their defeated animation: all (every Cog " \
-           "on your street or playground) or Cog ids separated by commas. The admin menu's Fun tab finds the nearest ones for you."
+    desc = "Defeats Cogs where they stand, with their defeated animation: all (every Cog on your street, " \
+           "playground or facility) or Cog ids separated by commas. Works in factories, mints, DA offices " \
+           "and golf courses too. The admin menu's Fun tab finds the nearest ones for you."
     execLocation = MagicWordConfig.EXEC_LOC_SERVER
     accessLevel = 'ADMIN'
     affectRange = [MagicWordConfig.AFFECT_SELF]
@@ -1531,6 +1532,7 @@ class DestroyCogs(MagicWord):
         from toontown.hood import ZoneUtil
         from toontown.suit.DistributedSuitAI import DistributedSuitAI
         from toontown.suit.DistributedPlaygroundSuitAI import DistributedPlaygroundSuitAI
+        from toontown.suit.DistributedFactorySuitAI import DistributedFactorySuitAI
         mgr = _getFunMgr(self)
         if not mgr:
             return "The fun manager isn't running."
@@ -1539,7 +1541,14 @@ class DestroyCogs(MagicWord):
             branchZone = ZoneUtil.getBranchZone(toon.zoneId)
             suits = [do for do in list(self.air.doId2do.values())
                      if isinstance(do, (DistributedSuitAI, DistributedPlaygroundSuitAI)) and do.sp
-                     and do.sp.zoneId == branchZone]
+                     and getattr(do.sp, 'zoneId', None) == branchZone]
+            # Inside a factory, mint, DA office or golf course: every Cog out in the facility the toon is in.
+            for do in list(self.air.doId2do.values()):
+                level = getattr(getattr(do, 'sp', None), 'level', None) \
+                    if isinstance(do, DistributedFactorySuitAI) else None
+                if level is not None and avId in getattr(level, 'avIdList', []) \
+                        and do in getattr(level, 'suits', []):
+                    suits.append(do)
         else:
             suits = []
             for part in text.replace(" ", ",").split(","):
@@ -1562,7 +1571,7 @@ class DestroyCogs(MagicWord):
         skipped = len(suits) - destroyed
         result = "Destroyed {0} Cog{1}.".format(destroyed, "" if destroyed == 1 else "s")
         if skipped:
-            result += " {0} were busy in battles or flying.".format(skipped)
+            result += " {0} were busy in battles or flying, or not out yet.".format(skipped)
         return result
 
 

@@ -1,4 +1,5 @@
 import json
+import traceback
 import time
 
 from direct.directnotify import DirectNotifyGlobal
@@ -124,6 +125,18 @@ class DistributedAdminFunMgrAI(DistributedObjectAI):
         """
         from toontown.suit.DistributedSuitAI import DistributedSuitAI
         from toontown.suit.DistributedPlaygroundSuitAI import DistributedPlaygroundSuitAI
+        from toontown.suit.DistributedFactorySuitAI import DistributedFactorySuitAI
+        if isinstance(suit, DistributedFactorySuitAI):
+            # Factories, mints, DA offices and golf courses (Mint and Stage suits subclass this).
+            error = self.__checkFacilityCog(suit)
+            if error:
+                return error
+            suit.adminDying = True
+            cell = self.__takeOutOfLevel(suit)
+            self.playToonEffect(suit.doId, FunGlobals.EFFECT_COG_DEATH)
+            taskMgr.doMethodLater(FunGlobals.COG_DEATH_TIME, self.__removeDeadFacilityCog,
+                                  self.uniqueName('cogDeath-%d' % suit.doId), extraArgs=[suit, cell])
+            return None
         if isinstance(suit, DistributedPlaygroundSuitAI) and suit.sp:
             if getattr(suit, 'adminDying', False):
                 return 'That Cog is already going down.'
@@ -150,6 +163,61 @@ class DistributedAdminFunMgrAI(DistributedObjectAI):
     def __removeDeadCog(self, suit):
         if suit.doId in self.air.doId2do and suit.sp:
             suit.sp.removeSuit(suit)
+
+    @staticmethod
+    def __checkFacilityCog(suit):
+        planner = getattr(suit, 'sp', None)
+        level = getattr(planner, 'level', None)
+        if level is None or getattr(suit, 'factoryGone', 0):
+            return 'Not a Cog in a facility.'
+        if getattr(suit, 'adminDying', False):
+            return 'That Cog is already going down.'
+        if suit not in getattr(level, 'suits', []):
+            return "That Cog hasn't come out yet."
+        cell = suit.getBattleCellIndex()
+        if cell is not None and planner.battleMgr.cellHasBattle(cell):
+            return 'That Cog is in a battle.'
+        return None
+
+    def __takeOutOfLevel(self, suit):
+        """
+        Takes a facility Cog out of its level right away, the way losing a battle
+        would: out of the level's Cog list and out of its battle cell, so no
+        battle can start with it or pull it in while it plays its defeat.
+        Returns the cell it was in.
+        """
+        planner = suit.sp
+        level = planner.level
+        cell = suit.getBattleCellIndex()
+        if suit in level.suits:
+            level.suits.remove(suit)
+        suit.setBattleCellIndex(None)
+        try:
+            level.d_setSuits()
+        except Exception:
+            self.notify.warning('Could not update the facility Cog list:\n%s' % traceback.format_exc())
+        return cell
+
+    def __removeDeadFacilityCog(self, suit, cell):
+        """
+        Removes a defeated facility Cog. Once its battle cell has no Cogs left,
+        the cell's battle blocker opens, so the doors and barriers it guards let
+        toons through. No battle rewards or credit are given.
+        """
+        if suit.doId not in self.air.doId2do:
+            return
+        planner = suit.sp
+        if getattr(suit, 'factoryGone', 0) or getattr(planner, 'level', None) is None:
+            # The facility closed during the animation. It no longer lists this Cog, so delete it here.
+            suit.factoryIsGoingDown()
+            suit.requestDelete()
+            return
+        if cell is not None and not planner.battleCellId2suits.get(cell) \
+                and not planner.battleMgr.cellHasBattle(cell):
+            blocker = planner.battleMgr.battleBlockers.get(cell)
+            if blocker is not None and blocker.getActive():
+                blocker.b_setBattleFinished()
+        planner.removeSuit(suit)
 
     # One-off effects
 

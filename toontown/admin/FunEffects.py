@@ -412,9 +412,29 @@ def beanRain(toon, count=40, radius=18.0, time=4.0):
     _track(Parallel(*parts), cleanup)
 
 
+def _stopFacilitySuit(suit):
+    """Freezes a factory, mint, DA office or golf course Cog so it stops walking, chasing or starting battles."""
+    from toontown.suit.DistributedFactorySuit import DistributedFactorySuit
+    if not isinstance(suit, DistributedFactorySuit):
+        return
+    try:
+        suit.disableBattleDetect()
+    except Exception:
+        pass
+    for name in ('returnTask', 'checkStray', 'chaseTask'):
+        taskMgr.remove(suit.taskName(name))
+    for attr in ('walkTrack', 'chaseTrack'):
+        track = getattr(suit, attr, None)
+        if track is not None:
+            try:
+                track.pause()
+            except Exception:
+                pass
+
+
 def cogDeath(suit):
     """
-    A street Cog's defeated animation, as in battle: it spins, sputters gears and
+    A Cog's defeated animation (street, playground or facility), as in battle: it spins, sputters gears and
     blows up. The AI removes the Cog itself once this is done.
     """
     from direct.interval.IntervalGlobal import ActorInterval, ParticleInterval
@@ -423,6 +443,7 @@ def cogDeath(suit):
         suit.stopPathNow()
     except Exception:
         pass
+    _stopFacilitySuit(suit)
     pos = suit.getPos(render)
     hpr = suit.getHpr(render)
     deathSuit = suit.getLoseActor()
