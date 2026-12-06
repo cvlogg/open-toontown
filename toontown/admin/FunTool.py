@@ -118,12 +118,17 @@ def _cogIds(which):
     from toontown.admin import FunGlobals
     try:
         from toontown.suit.DistributedSuit import DistributedSuit
+        from toontown.suit.DistributedPlaygroundSuit import DistributedPlaygroundSuit
     except Exception:
         return ''
     here = base.localAvatar.getPos(render)
     found = []
     for do in list(base.cr.doId2do.values()):
-        if isinstance(do, DistributedSuit) and getattr(do, 'pathState', 1) == 1 and not do.isEmpty():
+        if isinstance(do, DistributedPlaygroundSuit):
+            walking = do.fsm is not None and do.fsm.getCurrentState().getName() == 'Walk'
+        else:
+            walking = isinstance(do, DistributedSuit) and getattr(do, 'pathState', 1) == 1
+        if walking and not do.isEmpty():
             dist = (do.getPos(render) - here).length()
             found.append((dist, do.doId))
     found.sort()
@@ -177,6 +182,9 @@ def _makeCategories():
             Action('Free building', 'reclaimBuilding {0}', [('nearest', '{block}'), ('all', '0')],
                    targeted=False, needsBlock=True),
             Action('Cog suit', 'cogSuit {0}', depts + _opts('off')),
+            Action('Playground Cogs', 'playgroundCogs {0}',
+                   [('on', 'on'), ('off', 'off'), ('few', '2'), ('more', '8'), ('swarm', '16')],
+                   targeted=False),
         ]),
         ('Pranks', [
             Action('Drop', 'dropProp {0}', _opts(*FunGlobals.DROP_PROPS.keys())),

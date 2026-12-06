@@ -106,3 +106,8 @@ skip-phone-quest true
 want-wander-toons #t
 wander-toons-per-playground 8
 wander-toons-per-street 6
+
+# Playground Cogs (AI): Cogs that patrol the Toon playgrounds; walk into one to battle it there.
+# Admins can also change these in game with ~playgroundCogs or the admin menu's Fun tab (Cogs).
+want-playground-cogs #t
+playground-cogs-per-playground 4

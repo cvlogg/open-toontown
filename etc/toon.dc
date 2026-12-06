@@ -28,6 +28,7 @@ from toontown.suit import DistributedSuitBase/AI
 from toontown.suit import DistributedSuit/AI
 from toontown.suit import DistributedTutorialSuit/AI
 from toontown.suit import DistributedFactorySuit/AI
+from toontown.suit import DistributedPlaygroundSuit/AI
 from toontown.suit import DistributedMintSuit/AI
 from toontown.suit import DistributedStageSuit/AI
 from toontown.suit import DistributedSellbotBoss/AI
@@ -760,6 +761,11 @@ dclass DistributedFactorySuit : DistributedSuitBase {
 };
 
 dclass DistributedMintSuit : DistributedFactorySuit {
+};
+
+dclass DistributedPlaygroundSuit : DistributedSuitBase {
+  requestBattle(int16/10, int16/10, int16/10, int16/10, int16/10, int16/10) airecv clsend;
+  setPath(uint8, int32/10, int32/10, int32/10, int32/10, int32/10, int32/10, uint16/100, int16) required broadcast ram;
 };
 
 dclass DistributedStageSuit : DistributedFactorySuit {

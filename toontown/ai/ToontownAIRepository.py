@@ -50,6 +50,7 @@ from toontown.spellbook.ToontownMagicWordManagerAI import ToontownMagicWordManag
 from toontown.building.DistributedBuildingLayoutMgrAI import DistributedBuildingLayoutMgrAI
 from toontown.admin.DistributedAdminFunMgrAI import DistributedAdminFunMgrAI
 from toontown.toon.WanderToonManagerAI import WanderToonManagerAI
+from toontown.suit.PlaygroundSuitManagerAI import PlaygroundSuitManagerAI
 from toontown.suit.SuitInvasionManagerAI import SuitInvasionManagerAI
 from toontown.toon import NPCToons
 from toontown.toonbase import ToontownGlobals
@@ -101,6 +102,7 @@ class ToontownAIRepository(ToontownInternalRepository):
         self.cogSuitMessageSent = False
         self.adminFunMgr = None
         self.wanderToonMgr = None
+        self.playgroundSuitMgr = None
         self.partyManager = None
         self.zoneTable = {}
         self.dnaStoreMap = {}
@@ -360,6 +362,10 @@ class ToontownAIRepository(ToontownInternalRepository):
         # Fill the playgrounds and streets with wandering NPC Toons.
         self.wanderToonMgr = WanderToonManagerAI(self)
         self.wanderToonMgr.setup()
+
+        # Send Cogs to patrol the playgrounds (want-playground-cogs).
+        self.playgroundSuitMgr = PlaygroundSuitManagerAI(self)
+        self.playgroundSuitMgr.setup()
 
     def genDNAFileName(self, zoneId):
         canonicalZoneId = ZoneUtil.getCanonicalZoneId(zoneId)

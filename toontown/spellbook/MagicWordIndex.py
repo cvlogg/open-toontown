@@ -1310,6 +1310,37 @@ class NpcToons(MagicWord):
             mgr.playgroundCount, mgr.streetCount, mgr.getTotal(), mgr.getAreaCount())
 
 
+class PlaygroundCogs(MagicWord):
+    aliases = ["pgcogs", "playgroundcog", "parkcogs"]
+    desc = "Cogs patrolling the Toon playgrounds (you can battle them there): on, off, status, or a number " \
+           "per playground."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("mode", str, False, "status")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.suit import PlaygroundSuitGlobals
+        mgr = getattr(self.air, 'playgroundSuitMgr', None)
+        if not mgr:
+            return "The playground Cog manager isn't running."
+        mode = args[0].lower()
+        if mode in ("on", "start", "yes", "true"):
+            mgr.setEnabled(True)
+        elif mode in ("off", "stop", "no", "false", "none"):
+            mgr.setEnabled(False)
+            return "Playground Cogs are off. Cogs already in battles finish their fight first."
+        elif mode.isdigit():
+            mgr.setCount(int(mode))
+        elif mode != "status":
+            return "Use on, off, status, or a number (up to {0}).".format(PlaygroundSuitGlobals.MAX_PER_PLAYGROUND)
+        if not mgr.enabled:
+            return "Playground Cogs are off. Use ~playgroundCogs on to bring them back."
+        return "Playground Cogs are on: {0} per playground, {1} out now across {2} playgrounds, {3} battle{4}.".format(
+            mgr.count, mgr.getTotal(), mgr.getAreaCount(), mgr.getBattleCount(),
+            "" if mgr.getBattleCount() == 1 else "s")
+
+
 class NpcMood(MagicWord):
     aliases = ["npcsad", "sadtoons"]
     desc = "Makes wandering NPC Toons sad (0 laff, like after losing a Cog battle) or cheers them up. " \
@@ -1489,8 +1520,8 @@ class CogSuit(MagicWord):
 
 class DestroyCogs(MagicWord):
     aliases = ["destroycog", "killcogs", "defeatcogs"]
-    desc = "Defeats street Cogs where they stand, with their defeated animation: all (every Cog on your " \
-           "street) or Cog ids separated by commas. The admin menu's Fun tab finds the nearest ones for you."
+    desc = "Defeats street or playground Cogs where they stand, with their defeated animation: all (every Cog " \
+           "on your street or playground) or Cog ids separated by commas. The admin menu's Fun tab finds the nearest ones for you."
     execLocation = MagicWordConfig.EXEC_LOC_SERVER
     accessLevel = 'ADMIN'
     affectRange = [MagicWordConfig.AFFECT_SELF]
@@ -1499,6 +1530,7 @@ class DestroyCogs(MagicWord):
     def handleWord(self, invoker, avId, toon, *args):
         from toontown.hood import ZoneUtil
         from toontown.suit.DistributedSuitAI import DistributedSuitAI
+        from toontown.suit.DistributedPlaygroundSuitAI import DistributedPlaygroundSuitAI
         mgr = _getFunMgr(self)
         if not mgr:
             return "The fun manager isn't running."
@@ -1506,7 +1538,8 @@ class DestroyCogs(MagicWord):
         if text == "all":
             branchZone = ZoneUtil.getBranchZone(toon.zoneId)
             suits = [do for do in list(self.air.doId2do.values())
-                     if isinstance(do, DistributedSuitAI) and do.sp and do.sp.zoneId == branchZone]
+                     if isinstance(do, (DistributedSuitAI, DistributedPlaygroundSuitAI)) and do.sp
+                     and do.sp.zoneId == branchZone]
         else:
             suits = []
             for part in text.replace(" ", ",").split(","):

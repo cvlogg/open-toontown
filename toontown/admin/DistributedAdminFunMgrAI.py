@@ -123,16 +123,25 @@ class DistributedAdminFunMgrAI(DistributedObjectAI):
         Returns an error string or None.
         """
         from toontown.suit.DistributedSuitAI import DistributedSuitAI
-        if not isinstance(suit, DistributedSuitAI) or not suit.sp:
-            return 'Not a street Cog.'
-        if getattr(suit, 'adminDying', False):
-            return 'That Cog is already going down.'
-        if suit.pathState != 1:
-            return 'That Cog is busy (in a battle or flying).'
-        suit.adminDying = True
-        # Stop it walking first, so its move task can't run once it is gone (see dropCog).
-        suit.stopTasks()
-        suit.b_setPathState(0)
+        from toontown.suit.DistributedPlaygroundSuitAI import DistributedPlaygroundSuitAI
+        if isinstance(suit, DistributedPlaygroundSuitAI) and suit.sp:
+            if getattr(suit, 'adminDying', False):
+                return 'That Cog is already going down.'
+            if not suit.isWalking():
+                return 'That Cog is busy (in a battle or flying).'
+            suit.adminDying = True
+            suit.stopForAdmin()
+        else:
+            if not isinstance(suit, DistributedSuitAI) or not suit.sp:
+                return 'Not a street Cog.'
+            if getattr(suit, 'adminDying', False):
+                return 'That Cog is already going down.'
+            if suit.pathState != 1:
+                return 'That Cog is busy (in a battle or flying).'
+            suit.adminDying = True
+            # Stop it walking first, so its move task can't run once it is gone (see dropCog).
+            suit.stopTasks()
+            suit.b_setPathState(0)
         self.playToonEffect(suit.doId, FunGlobals.EFFECT_COG_DEATH)
         taskMgr.doMethodLater(FunGlobals.COG_DEATH_TIME, self.__removeDeadCog,
                               self.uniqueName('cogDeath-%d' % suit.doId), extraArgs=[suit])
