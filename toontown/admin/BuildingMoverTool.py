@@ -18,12 +18,14 @@ from panda3d.core import (CollisionHandlerQueue, CollisionNode, CollisionRay, Co
                           LineSegs, NodePath, Plane, Point3, Vec3)
 
 from direct.directnotify import DirectNotifyGlobal
+from direct.gui.DirectGui import DGG
 
-from toontown.admin.AdminMenu import destroyWidgets, HINT_COLOR, AdminTool, isOverGui, makeButton, makeLabel
+from toontown.admin.AdminMenu import AdminTool, isOverGui, makeButton, makeLabel
 from toontown.building import BuildingLayoutGlobals
 from toontown.building import CharacterRoutes
 
 SELECTED_COLOR_SCALE = (1.0, 0.85, 0.45, 1.0)
+DISABLED_COLOR_SCALE = (0.55, 0.55, 0.55, 1.0)
 WHEEL_ROTATE_STEP = 5.0
 BUTTON_ROTATE_STEP = 15.0
 SNAP_STEPS = [0.0, 1.0, 5.0, 10.0]
@@ -139,7 +141,8 @@ class BuildingMoverTool(AdminTool):
             self.__toggleOverhead()
         taskMgr.remove(self.__taskName('watchZone'))
         taskMgr.remove(self.__taskName('confirm'))
-        destroyWidgets(self.widgets)
+        for widget in self.widgets:
+            widget.destroy()
         self.widgets = []
         if self.pickerNP:
             self.pickerNP.removeNode()
@@ -151,32 +154,22 @@ class BuildingMoverTool(AdminTool):
     # GUI
 
     def __makeGui(self, panel):
-        panel.grid_columnconfigure(0, weight=1, uniform='mover')
-        panel.grid_columnconfigure(1, weight=1, uniform='mover')
-        self.selectedLabel = makeLabel(panel, '', size=11, bold=True)
-        self.selectedLabel.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(4, 2))
-        self.positionLabel = makeLabel(panel, '')
-        self.positionLabel.grid(row=1, column=0, columnspan=2, sticky='ew')
-        self.statusLabel = makeLabel(panel, '')
-        self.statusLabel.grid(row=2, column=0, columnspan=2, sticky='ew', pady=(2, 8))
-        self.rotateLeftButton = makeButton(panel, 'Turn left 15', self.__rotateSelected,
+        self.selectedLabel = makeLabel(panel, '', (0.04, 0, -0.06), scale=0.038, wordwrap=20)
+        self.positionLabel = makeLabel(panel, '', (0.04, 0, -0.2), scale=0.035)
+        self.statusLabel = makeLabel(panel, '', (0.04, 0, -0.26), scale=0.033, wordwrap=22)
+        self.rotateLeftButton = makeButton(panel, 'Turn left 15', self.__rotateSelected, (0.21, 0, -0.38),
                                            extraArgs=[BUTTON_ROTATE_STEP])
-        self.rotateRightButton = makeButton(panel, 'Turn right 15', self.__rotateSelected,
+        self.rotateRightButton = makeButton(panel, 'Turn right 15', self.__rotateSelected, (0.61, 0, -0.38),
                                             extraArgs=[-BUTTON_ROTATE_STEP])
-        self.undoButton = makeButton(panel, 'Undo', self.__undo)
-        self.resetButton = makeButton(panel, 'Reset position', self.__resetSelected)
-        self.snapButton = makeButton(panel, '', self.__cycleSnap)
-        self.cameraButton = makeButton(panel, 'Overhead camera', self.__toggleOverhead)
-        buttons = [self.rotateLeftButton, self.rotateRightButton, self.undoButton, self.resetButton,
-                   self.snapButton, self.cameraButton]
-        for i, button in enumerate(buttons):
-            button.grid(row=3 + i // 2, column=i % 2, sticky='ew', padx=(0 if i % 2 == 0 else 4, 0), pady=2)
+        self.undoButton = makeButton(panel, 'Undo', self.__undo, (0.21, 0, -0.47))
+        self.resetButton = makeButton(panel, 'Reset position', self.__resetSelected, (0.61, 0, -0.47))
+        self.snapButton = makeButton(panel, '', self.__cycleSnap, (0.21, 0, -0.56))
+        self.cameraButton = makeButton(panel, 'Overhead camera', self.__toggleOverhead, (0.61, 0, -0.56))
         self.helpLabel = makeLabel(
-            panel, 'Click a building, prop, NPC, character or Cog in the game window, then drag it along '
-                   'the ground. The mouse wheel turns it. Moves save when you let go. '
+            panel, 'Click a building, prop, NPC, character or Cog, then drag it along the ground. '
+                   'The mouse wheel turns it. Moves save when you let go. '
                    'Characters move their whole walking route; Cogs drop in at the nearest path point.',
-            fg=HINT_COLOR)
-        self.helpLabel.grid(row=6, column=0, columnspan=2, sticky='ew', pady=(10, 0))
+            (0.04, 0, -0.68), scale=0.032, wordwrap=24)
         self.widgets = [self.selectedLabel, self.positionLabel, self.statusLabel, self.rotateLeftButton,
                         self.rotateRightButton, self.undoButton, self.resetButton, self.snapButton,
                         self.cameraButton, self.helpLabel]
@@ -184,15 +177,8 @@ class BuildingMoverTool(AdminTool):
     def __isCog(self):
         return getattr(self.source, 'isCog', False)
 
-    def __hasGui(self):
-        # False once the tool has left, or Tk tore the window down under it.
-        try:
-            return bool(self.widgets) and bool(self.selectedLabel.winfo_exists())
-        except Exception:
-            return False
-
     def __updateLabels(self):
-        if not self.__hasGui():
+        if not self.widgets:
             return
         if self.view is None:
             self.selectedLabel['text'] = "Objects can't be moved here."
@@ -213,11 +199,13 @@ class BuildingMoverTool(AdminTool):
         self.cameraButton['text'] = 'Normal camera' if self.overhead else 'Overhead camera'
         canTurn = self.selectedKey is not None and not self.__isCog()
         for button in (self.rotateLeftButton, self.rotateRightButton, self.resetButton):
-            button['state'] = 'normal' if canTurn else 'disabled'
-        self.undoButton['state'] = 'normal' if self.undoStack else 'disabled'
+            button['state'] = DGG.NORMAL if canTurn else DGG.DISABLED
+            button.setColorScale(*((1, 1, 1, 1) if canTurn else DISABLED_COLOR_SCALE))
+        self.undoButton['state'] = DGG.NORMAL if self.undoStack else DGG.DISABLED
+        self.undoButton.setColorScale(*((1, 1, 1, 1) if self.undoStack else DISABLED_COLOR_SCALE))
 
     def __setStatus(self, text):
-        if self.__hasGui():
+        if self.widgets:
             self.statusLabel['text'] = text
 
     # Picking
