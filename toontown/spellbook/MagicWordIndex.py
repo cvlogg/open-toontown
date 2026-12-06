@@ -1310,6 +1310,51 @@ class NpcToons(MagicWord):
             mgr.playgroundCount, mgr.streetCount, mgr.getTotal(), mgr.getAreaCount())
 
 
+class NpcMood(MagicWord):
+    aliases = ["npcsad", "sadtoons"]
+    desc = "Makes wandering NPC Toons sad (0 laff, like after losing a Cog battle) or cheers them up. " \
+           "Mood: sad or cheer. Who: an NPC Toon's id, zone (where you are) or all."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("mood", str, False, "sad"), ("who", str, False, "zone")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        mgr = getattr(self.air, 'wanderToonMgr', None)
+        if not mgr:
+            return "The wandering Toon manager isn't running."
+        mood = args[0].lower()
+        if mood in ("sad", "lose", "down", "0"):
+            sad = True
+        elif mood in ("cheer", "happy", "heal", "up", "full"):
+            sad = False
+        else:
+            return "Mood must be sad or cheer."
+        who = args[1].lower()
+        if who.isdigit():
+            toons = mgr.getToons(doId=int(who))
+            if not toons:
+                return "That isn't a wandering NPC Toon. Click an NPC Toon's name first."
+            where = toons[0].getName()
+        elif who in ("zone", "here"):
+            toons = mgr.getToons(zoneId=toon.zoneId)
+            where = "here"
+        elif who in ("all", "server", "everyone"):
+            toons = mgr.getToons()
+            where = "everywhere"
+        else:
+            return "Who must be an NPC Toon's id, zone or all."
+        if not toons:
+            return "There are no wandering NPC Toons {0}.".format("here" if where == "here" else "running")
+        changed = mgr.setMood(toons, sad)
+        if len(toons) == 1 and who.isdigit():
+            if not changed:
+                return "{0} is already {1}.".format(where, "sad" if sad else "at full laff")
+            return "{0} is {1}.".format(where, "sad now" if sad else "cheered up")
+        return "{0} {1} NPC Toon{2} {3}.".format("Made" if sad else "Cheered up", changed, "" if changed == 1 else "s",
+                                                 ("sad " if sad else "") + where)
+
+
 class Invasion(MagicWord):
     aliases = ["coginvasion", "startinvasion"]
     desc = "Starts a Cog invasion: a Cog name (like f, cc, tm), random, or stop. Add a number of Cogs, and " \

@@ -1871,6 +1871,8 @@ dclass DistributedWanderToon : DistributedNPCToonBase {
   setWalk(int32/10, int32/10, int32/10, int32/10, int32/10, int32/10, uint16/100, uint8, int16) broadcast ram;
   doEmote(uint8, int16) broadcast;
   doSpeedChat(uint16) broadcast;
+  setLaff(int16, int16) broadcast ram;
+  setGags(uint8[], blob, blob, uint8) broadcast ram;
 };
 
 dclass DistributedNPCToon : DistributedNPCToonBase {
