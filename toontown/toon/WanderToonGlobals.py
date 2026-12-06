@@ -53,3 +53,25 @@ CHAT_PHRASES = [
 # (only you see these).
 GREET_PHRASES = [100, 101, 102, 104, 107, 108, 510, 600, 701]
 GREET_COOLDOWN = 20.0
+
+# Laff and gags. Each Toon gets a random "progress" from new to maxed; laff,
+# gag tracks, gag levels and pouch size all follow it.
+MIN_LAFF = 15
+MAX_LAFF = 137
+MIN_TRACKS = 2
+MAX_TRACKS = 6
+MIN_CARRY = 20
+MAX_CARRY = 80
+FULL_LAFF_CHANCE = 0.5
+
+# Sad Toons (0 laff, like after losing a Cog battle) shuffle around with the
+# sad walk, don't run or emote, and say gloomy things. They stay sad for a
+# while, then heal back up a little at a time.
+SAD_WALK_SPEED = 4.0
+SAD_MIN_TIME = 60.0
+SAD_MAX_TIME = 120.0
+HEAL_INTERVAL = 8.0
+HEAL_AMOUNT = 1
+SAD_PHRASES = [400, 401, 402, 403, 404, 407, 409, 410]
+SAD_CHAT_CHANCE = 0.35
+CHEER_PHRASES = [301, 302, 304, 309, 310, 315, 500]

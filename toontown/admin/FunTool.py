@@ -92,12 +92,25 @@ class Action:
             if not ids:
                 return None
             word = word.replace('{cogs}', ids)
+        if '{clicked}' in word:
+            avId = _clickedWanderToon()
+            if not avId:
+                return None
+            word = word.replace('{clicked}', str(avId))
         if '{block}' in word:
             block = _nearestBlock()
             if not block and self.needsBlock:
                 return None
             word = word.replace('{block}', str(block))
         return word
+
+
+def _clickedWanderToon():
+    """The doId of the wandering NPC Toon whose name tag was clicked last, or 0."""
+    mwm = getattr(base.cr, 'magicWordManager', None)
+    avId = getattr(mwm, 'lastClickedAvId', 0) if mwm else 0
+    av = base.cr.doId2do.get(avId) if avId else None
+    return avId if getattr(av, 'isWanderToon', False) else 0
 
 
 def _cogIds(which):
@@ -149,6 +162,11 @@ def _makeCategories():
             Action('Fireworks', 'fireworks {0}', _opts('newyear', 'summer', 'combo'), targeted=False),
             Action('NPC toons', 'npcToons {0}',
                    [('on', 'on'), ('off', 'off'), ('few', '4 3'), ('more', '12 8'), ('crowd', '20 14')],
+                   targeted=False),
+            Action('NPC mood', 'npcMood {0}',
+                   [('clicked sad', 'sad {clicked}'), ('clicked cheer', 'cheer {clicked}'),
+                    ('all here sad', 'sad zone'), ('all here cheer', 'cheer zone'),
+                    ('everywhere sad', 'sad all'), ('everywhere cheer', 'cheer all')],
                    targeted=False),
         ]),
         ('Cogs', [
@@ -315,6 +333,8 @@ class FunTool(AdminTool):
         if word is None:
             if '{cogs}' in action.word:
                 self.setStatus('There are no walking Cogs near you.')
+            elif '{clicked}' in (action.getOption() or ('', ''))[1]:
+                self.setStatus("Click an NPC Toon's name tag first.")
             else:
                 self.setStatus('Stand near a building on a street first.')
             return

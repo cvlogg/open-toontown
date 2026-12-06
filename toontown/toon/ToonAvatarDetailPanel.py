@@ -106,10 +106,19 @@ class ToonAvatarDetailPanel(DirectFrame):
     def enterBegin(self):
         myId = base.localAvatar.doId
         self['text'] = self.avName
+        wanderToon = base.cr.doId2do.get(self.avId)
         if self.avId == myId:
             self.avatar = base.localAvatar
             self.createdAvatar = 0
             self.fsm.request('data')
+        elif getattr(wanderToon, 'isWanderToon', False):
+            # Wandering NPC Toons have no database record to look up; their laff and gags are already here.
+            self.avatar = wanderToon
+            self.createdAvatar = 0
+            if wanderToon.prepareDetails():
+                self.fsm.request('data')
+            else:
+                self.fsm.request('invalid')
         else:
             self.fsm.request('query')
 
