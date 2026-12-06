@@ -90,6 +90,8 @@ from toontown.safezone import DistributedEFlyingTreasure/AI
 from toontown.minigame import DistributedTagTreasure/AI
 from toontown.coghq import DistributedCashbotBossTreasure/AI
 from toontown.building import DistributedTrophyMgr/AI
+from toontown.building import DistributedBuildingLayoutMgr/AI
+from toontown.admin import DistributedAdminFunMgr/AI
 from toontown.building import DistributedBuilding/AI
 from toontown.building import DistributedAnimBuilding/AI
 from toontown.building import DistributedToonInterior/AI
@@ -105,6 +107,7 @@ from toontown.estate import DistributedHouseDoor/AI
 from toontown.coghq import DistributedCogHQDoor/AI
 from toontown.coghq import DistributedSellbotHQDoor/AI
 from toontown.toon import DistributedNPCToonBase/AI
+from toontown.toon import DistributedWanderToon/AI
 from toontown.toon import DistributedNPCToon/AI
 from toontown.toon import DistributedNPCSpecialQuestGiver/AI
 from toontown.toon import DistributedNPCFlippyInToonHall/AI
@@ -603,6 +606,7 @@ dclass DistributedToon : DistributedPlayer {
   forceLogoutWithNotify() ownrecv;
   setPinkSlips(uint8 = 0) required ownrecv db;
   setNametagStyle(uint8 = 0) broadcast required ram db;
+  setPicture(string = "") broadcast required ram db;
   setMail(simpleMail []) ownrecv;
   setNumMailItems(uint32) airecv;
   setSimpleMailNotify(uint8) ownrecv airecv;
@@ -1594,6 +1598,31 @@ dclass DistributedTrophyMgr : DistributedObject {
   requestTrophyScore() airecv clsend;
 };
 
+struct BuildingOverride {
+  uint32 layoutZoneId;
+  string key;
+  float64 x;
+  float64 y;
+  float64 z;
+  float64 h;
+};
+
+dclass DistributedBuildingLayoutMgr : DistributedObject {
+  setEditorAccessLevel(int16) required broadcast ram;
+  setOverrides(BuildingOverride []) required broadcast ram;
+  setOverride(uint32, string, float64, float64, float64, float64) broadcast;
+  clearOverride(uint32, string) broadcast;
+  requestMoveBuilding(uint32, string, float64, float64, float64, float64) airecv clsend;
+  requestResetBuilding(uint32, string) airecv clsend;
+  requestDropCog(uint32, float64, float64, float64) airecv clsend;
+};
+
+dclass DistributedAdminFunMgr : DistributedObject {
+  setToonStates(string) required broadcast ram;
+  setWorldStates(string) required broadcast ram;
+  playToonEffect(uint32, string, string) broadcast;
+};
+
 dclass DistributedBuilding : DistributedObject {
   setBlock(uint16, uint32) required broadcast ram;
   setSuitData(int8, int8, int8) required broadcast ram;
@@ -1836,6 +1865,12 @@ dclass DistributedNPCToonBase : DistributedNode {
   setPageNumber(int16, int8, int16) broadcast ram clsend;
   avatarEnter() airecv clsend;
   freeAvatar();
+};
+
+dclass DistributedWanderToon : DistributedNPCToonBase {
+  setWalk(int32/10, int32/10, int32/10, int32/10, int32/10, int32/10, uint16/100, uint8, int16) broadcast ram;
+  doEmote(uint8, int16) broadcast;
+  doSpeedChat(uint16) broadcast;
 };
 
 dclass DistributedNPCToon : DistributedNPCToonBase {

@@ -19,6 +19,8 @@ from direct.fsm import StateData
 from toontown.building import ToonInterior
 from toontown.hood import QuietZoneState
 from toontown.hood import ZoneUtil
+from toontown.building import BuildingLayoutGlobals
+from toontown.building.BuildingLayoutView import BuildingLayoutView
 from direct.interval.IntervalGlobal import *
 
 class TownLoader(StateData.StateData):
@@ -66,6 +68,9 @@ class TownLoader(StateData.StateData):
         del self.parentFSMState
         del self.fsm
         del self.streetClass
+        if getattr(self, 'buildingLayoutView', None):
+            self.buildingLayoutView.destroy()
+            self.buildingLayoutView = None
         self.landmarkBlocks.removeNode()
         del self.landmarkBlocks
         self.hood.dnaStore.resetSuitPoints()
@@ -199,6 +204,10 @@ class TownLoader(StateData.StateData):
             self.geom = hidden.attachNewNode(node)
         self.makeDictionaries(self.hood.dnaStore)
         self.reparentLandmarkBlockNodes()
+        self.buildingLayoutView = None
+        layoutZoneId = BuildingLayoutGlobals.getLayoutZoneId(self.zoneId)
+        if layoutZoneId is not None:
+            self.buildingLayoutView = BuildingLayoutView(layoutZoneId, self.geom, extraRoots=[self.landmarkBlocks])
         self.renameFloorPolys(self.nodeList)
         self.createAnimatedProps(self.nodeList)
         self.holidayPropTransforms = {}

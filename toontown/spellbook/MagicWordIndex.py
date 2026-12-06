@@ -229,6 +229,22 @@ class ToggleOobe(MagicWord):
         base.oobe()
         return "Oobe mode has been toggled."
 
+class Injector(MagicWord):
+    aliases = ["in"]
+    desc = "Opens the Python Injector window."
+    advancedDesc = "This Magic Word opens a separate desktop window, outside the game window, where you can type " \
+                   "Python and run it inside your own client. base, render, localAvatar and cr are predefined, " \
+                   "variables persist between runs, and errors are shown as tracebacks in the window. " \
+                   "If the window is already open, it is brought to the front."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.spellbook.CodeInjectorWindow import openInjector
+        return openInjector()
+
 class ToggleRun(MagicWord):
     aliases = ["run"]
     desc = "Toggles run mode, which gives you a faster running speed."
@@ -824,6 +840,771 @@ class Fireworks(MagicWord):
             show = self.fireworkShows[zoneId]
             show.requestDelete()
             del self.fireworkShows[zoneId]
+
+
+def _getBuildingLayoutZone(toon):
+    from toontown.building import BuildingLayoutGlobals
+    return BuildingLayoutGlobals.getLayoutZoneId(toon.zoneId)
+
+
+class NearestBuilding(MagicWord):
+    aliases = ["nearbuilding", "whichbuilding"]
+    desc = "Shows the name and position of the building, prop or NPC spot closest to you."
+    advancedDesc = "Use the name this prints with ~moveBuilding and ~resetBuilding. Positions are relative to the " \
+                   "street or playground, not to your Toon."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        mgr = base.cr.buildingLayoutMgr
+        view = mgr.getCurrentView() if mgr else None
+        if not view:
+            return "Buildings can't be moved here."
+        key = view.findNearest(base.localAvatar)
+        if not key:
+            return "There are no buildings here."
+        x, y, z, h = view.getTransform(key)
+        moved = " (moved)" if key in mgr.getZoneOverrides(view.layoutZoneId) else ""
+        return "{0}{1} at {2:.1f} {3:.1f} {4:.1f}, heading {5:.1f}".format(key, moved, x, y, z, h)
+
+
+class AdminMenu(MagicWord):
+    aliases = ["admin", "adminpanel", "am"]
+    desc = "Opens or closes the admin menu. F8 does the same."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import AdminMenu as AdminMenuModule
+        if not AdminMenuModule.toggleAdminMenu():
+            return "You don't have access to the admin menu."
+        return "Admin menu opened." if AdminMenuModule.getAdminMenu().isOpen() else "Admin menu closed."
+
+
+class NudgeBuilding(MagicWord):
+    aliases = ["nudgebldg"]
+    desc = "Moves the building, prop or NPC spot closest to you by an offset."
+    advancedDesc = "Moves the nearest building by dx and dy feet along the street's axes and turns it by dh " \
+                   "degrees. The move is saved on the server and seen by everyone."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("dx", float, True), ("dy", float, False, 0.0), ("dh", float, False, 0.0), ("dz", float, False, 0.0)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        dx, dy, dh, dz = args
+        mgr = base.cr.buildingLayoutMgr
+        view = mgr.getCurrentView() if mgr else None
+        if not view:
+            return "Buildings can't be moved here."
+        if not mgr.canEdit():
+            return "You don't have access to move buildings."
+        key = view.findNearest(base.localAvatar)
+        if not key:
+            return "There are no buildings here."
+        x, y, z, h = view.getTransform(key)
+        mgr.d_requestMoveBuilding(view.layoutZoneId, key, x + dx, y + dy, z + dz, h + dh)
+        return "Requested move of {0}.".format(key)
+
+
+class MoveBuilding(MagicWord):
+    aliases = ["movebldg"]
+    desc = "Moves a building, prop or NPC spot in your street or playground to a position."
+    advancedDesc = "Get the building's name with ~nearestBuilding. x, y and z are relative to the street or " \
+                   "playground, and h is the heading in degrees. The move is saved and seen by everyone."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("name", str, True), ("x", float, True), ("y", float, True), ("z", float, False, 0.0),
+                 ("h", float, False, 0.0)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        key, x, y, z, h = args
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        error = self.air.buildingLayoutMgr.moveBuilding(layoutZoneId, key, x, y, z, h)
+        if error:
+            return error
+        return "Moved {0} to {1:.1f} {2:.1f} {3:.1f}, heading {4:.1f}.".format(key, x, y, z, h)
+
+
+class ResetBuilding(MagicWord):
+    aliases = ["resetbldg"]
+    desc = "Puts a moved building, prop or NPC spot back where the DNA file has it."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("name", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        key = args[0]
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        error = self.air.buildingLayoutMgr.resetBuilding(layoutZoneId, key)
+        if error:
+            return error
+        return "Reset {0}.".format(key)
+
+
+class ResetZoneBuildings(MagicWord):
+    aliases = ["resetallbuildings"]
+    desc = "Puts every moved object in your street or playground back where the DNA file has it."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        count = self.air.buildingLayoutMgr.resetZone(layoutZoneId)
+        return "Reset {0} building{1} in zone {2}.".format(count, "" if count == 1 else "s", layoutZoneId)
+
+
+class ListMovedBuildings(MagicWord):
+    aliases = ["movedbuildings"]
+    desc = "Lists the moved objects in your street or playground."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        layoutZoneId = _getBuildingLayoutZone(toon)
+        if layoutZoneId is None:
+            return "Buildings can't be moved here."
+        overrides = self.air.buildingLayoutMgr.getZoneOverrides(layoutZoneId)
+        if not overrides:
+            return "No buildings have been moved in zone {0}.".format(layoutZoneId)
+        keys = sorted(overrides.keys())
+        lines = ["{0} moved in zone {1}:".format(len(keys), layoutZoneId)]
+        lines.extend(keys[:10])
+        if len(keys) > 10:
+            lines.append("...and {0} more.".format(len(keys) - 10))
+        return "\n".join(lines)
+
+
+# Fun tab words (toontown/admin/FunTool.py sends these; they also work from chat).
+
+def _getFunMgr(word):
+    return getattr(word.air, 'adminFunMgr', None)
+
+
+def _getZoneToons(air, zoneId):
+    from toontown.toon.DistributedToonAI import DistributedToonAI
+    return [do for do in list(air.doId2do.values())
+            if isinstance(do, DistributedToonAI) and do.isPlayerControlled() and do.zoneId == zoneId]
+
+
+class ToonSize(MagicWord):
+    aliases = ["size", "toonscale"]
+    desc = "Makes the target giant, tiny or any size. Try giant, big, normal, small, tiny or a number."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("size", str, False, "giant")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        size = FunGlobals.parsePreset(args[0], FunGlobals.SIZE_PRESETS, FunGlobals.MIN_TOON_SIZE,
+                                      FunGlobals.MAX_TOON_SIZE)
+        if size is None:
+            return "Unknown size \"{0}\". Try {1} or a number.".format(args[0], ", ".join(FunGlobals.SIZE_PRESETS))
+        mgr.setToonSize(avId, size)
+        return "{0} is now size {1:g}.".format(toon.getName(), size)
+
+
+class Species(MagicWord):
+    aliases = ["swapspecies", "setspecies"]
+    desc = "Changes the target's species: dog, cat, horse, mouse, rabbit, duck, monkey, bear, pig or random."
+    advancedDesc = "This changes the Toon's saved look. Use it again to change back."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("species", str, False, "random")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        from toontown.toon import ToonDNA
+        name = args[0].lower()
+        dna = ToonDNA.ToonDNA()
+        dna.makeFromNetString(toon.getDNAString())
+        current = dna.head[0]
+        if name == "random":
+            choices = [s for s in FunGlobals.SPECIES.values() if s != current]
+            species = random.choice(choices)
+        elif name in FunGlobals.SPECIES:
+            species = FunGlobals.SPECIES[name]
+        else:
+            return "Unknown species \"{0}\". Try {1} or random.".format(name, ", ".join(FunGlobals.SPECIES))
+        heads = ToonDNA.getHeadList(species)
+        # Keep the head and muzzle sizes where the new species has them.
+        head = species + dna.head[1:]
+        if head not in heads:
+            head = heads[0]
+        dna.head = head
+        toon.b_setDNAString(dna.makeNetString())
+        speciesName = [k for k, v in FunGlobals.SPECIES.items() if v == species][0]
+        return "{0} is now a {1}.".format(toon.getName(), speciesName)
+
+
+class CheesyEffect(MagicWord):
+    aliases = ["cheesy", "toonlook"]
+    desc = "Gives the target a cheesy effect: bighead, smallhead, biglegs, smalllegs, flat, profile, " \
+           "transparent, nocolor, invisible, pumpkin, white, snowman, green or normal."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("effect", str, False, "bighead")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        name = args[0].lower()
+        if name not in FunGlobals.CHEESY_EFFECTS:
+            return "Unknown effect \"{0}\". Try {1}.".format(name, ", ".join(FunGlobals.CHEESY_EFFECTS))
+        effect = getattr(OTPGlobals, FunGlobals.CHEESY_EFFECTS[name])
+        toon.b_setCheesyEffect(effect, 0, 0)
+        return "Gave {0} the {1} effect.".format(toon.getName(), name)
+
+
+class Gravity(MagicWord):
+    aliases = ["lowgravity", "setgravity"]
+    desc = "Changes the target's gravity: moon, low, normal, heavy or a multiplier."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("gravity", str, False, "low")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        gravity = FunGlobals.parsePreset(args[0], FunGlobals.GRAVITY_PRESETS, FunGlobals.MIN_GRAVITY,
+                                         FunGlobals.MAX_GRAVITY)
+        if gravity is None:
+            return "Unknown gravity \"{0}\". Try {1} or a number.".format(args[0], ", ".join(FunGlobals.GRAVITY_PRESETS))
+        mgr.setToonGravity(avId, gravity)
+        return "{0}'s gravity is now x{1:g}.".format(toon.getName(), gravity)
+
+
+class Speed(MagicWord):
+    aliases = ["superspeed", "setspeed"]
+    desc = "Changes how fast the target runs: normal, fast, super, slow or a multiplier."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("speed", str, False, "super")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        speed = FunGlobals.parsePreset(args[0], FunGlobals.SPEED_PRESETS, FunGlobals.MIN_SPEED, FunGlobals.MAX_SPEED)
+        if speed is None:
+            return "Unknown speed \"{0}\". Try {1} or a number.".format(args[0], ", ".join(FunGlobals.SPEED_PRESETS))
+        mgr.setToonSpeed(avId, speed)
+        return "{0}'s speed is now x{1:g}.".format(toon.getName(), speed)
+
+
+class Dance(MagicWord):
+    aliases = ["makedance", "boogie"]
+    desc = "Makes the target dance. Use it on the zone to make everyone dance."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from direct.distributed.ClockDelta import globalClockDelta
+        from otp.otpbase import OTPLocalizer
+        toon.sendUpdate('setEmoteState', [OTPLocalizer.EmoteFuncDict['Dance'], 1.0,
+                                          globalClockDelta.getRealNetworkTime()])
+        return "{0} is dancing!".format(toon.getName())
+
+
+class Fly(MagicWord):
+    aliases = ["noclip", "togglefly"]
+    desc = "Toggles flying: arrow keys to move, space to go up, shift to go down. Walls don't stop you."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunTool
+        return "Flying on. Space goes up, shift goes down." if FunTool.toggleFly() else "Flying off."
+
+
+class Announce(MagicWord):
+    aliases = ["announcement", "broadcast"]
+    desc = "Sends a message to every Toon on this district."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("message", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon.DistributedToonAI import DistributedToonAI
+        message = args[0].strip()[:200]
+        if not message:
+            return "What should the announcement say?"
+        count = 0
+        for do in list(self.air.doId2do.values()):
+            if isinstance(do, DistributedToonAI) and do.isPlayerControlled():
+                do.d_setSystemMessage(0, "Announcement: " + message)
+                count += 1
+        return "Announced to {0} Toon{1}.".format(count, "" if count == 1 else "s")
+
+
+class GiveBeans(MagicWord):
+    aliases = ["givejellybeans", "addbeans"]
+    desc = "Gives the target jellybeans. What doesn't fit in their jar goes to their bank."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("amount", int, False, 100)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        amount = max(1, min(FunGlobals.MAX_BEAN_GIFT, args[0]))
+        toon.addMoney(amount)
+        return "Gave {0} {1} jellybeans.".format(toon.getName(), amount)
+
+
+def _worldHood(toon):
+    from toontown.hood import ZoneUtil
+    return ZoneUtil.getCanonicalHoodId(toon.zoneId)
+
+
+class Sky(MagicWord):
+    aliases = ["timeofday", "setsky"]
+    desc = "Changes the sky in your playground and its streets: day, dusk, night, spooky or normal."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("mode", str, False, "night")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        mode = args[0].lower()
+        if mode not in FunGlobals.SKY_MODES:
+            return "Unknown sky \"{0}\". Try {1}.".format(mode, ", ".join(FunGlobals.SKY_MODES))
+        hoodId = _worldHood(toon)
+        mgr.setWorldState(hoodId, 'sky', None if mode == 'normal' else mode)
+        return "The sky in hood {0} is now {1}.".format(hoodId, mode)
+
+
+class Weather(MagicWord):
+    aliases = ["setweather"]
+    desc = "Changes the weather in your playground and its streets: rain, snow or clear."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("mode", str, False, "rain")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        mode = args[0].lower()
+        if mode not in FunGlobals.WEATHER_MODES:
+            return "Unknown weather \"{0}\". Try {1}.".format(mode, ", ".join(FunGlobals.WEATHER_MODES))
+        hoodId = _worldHood(toon)
+        mgr.setWorldState(hoodId, 'weather', None if mode == 'clear' else mode)
+        return "The weather in hood {0} is now {1}.".format(hoodId, mode)
+
+
+class Holiday(MagicWord):
+    aliases = ["decorations", "setholiday"]
+    desc = "Starts holiday decorations on this district: winter, wackywinter, halloween, spooky, aprilfools, " \
+           "valentines, or none to stop them all."
+    advancedDesc = "Some decorations only show up after you leave and come back to an area."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("holiday", str, False, "winter")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        from toontown.toonbase import ToontownGlobals
+        name = args[0].lower()
+        hm = self.air.holidayManager
+        allIds = set()
+        for names in FunGlobals.HOLIDAYS.values():
+            allIds.update(getattr(ToontownGlobals, n) for n in names)
+        if name in ("none", "off", "stop"):
+            for holidayId in allIds:
+                hm.currentHolidays.pop(holidayId, None)
+            result = "Stopped the holiday decorations."
+        elif name in FunGlobals.HOLIDAYS:
+            for holidayId in FunGlobals.HOLIDAYS[name]:
+                hm.currentHolidays[getattr(ToontownGlobals, holidayId)] = True
+            result = "Started {0}. Leave and come back to an area if it isn't decorated yet.".format(name)
+        else:
+            return "Unknown holiday \"{0}\". Try {1} or none.".format(name, ", ".join(FunGlobals.HOLIDAYS))
+        self.air.newsManager.sendUpdate('setHolidayIdList', [sorted(hm.currentHolidays.keys())])
+        return result
+
+
+class BeanRain(MagicWord):
+    aliases = ["rainbeans", "jellybeanrain"]
+    desc = "Rains jellybeans on your zone, and every Toon there gets some."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("amount", int, False, 10)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        amount = max(0, min(FunGlobals.MAX_BEAN_GIFT, args[0]))
+        toons = _getZoneToons(self.air, toon.zoneId)
+        for other in toons:
+            mgr.playToonEffect(other.doId, FunGlobals.EFFECT_BEAN_RAIN)
+            if amount:
+                other.addMoney(amount)
+        return "It's raining jellybeans on {0} Toon{1}!".format(len(toons), "" if len(toons) == 1 else "s")
+
+
+class NpcToons(MagicWord):
+    aliases = ["wandertoons", "npctoon", "fakeplayers"]
+    desc = "Wandering NPC Toons in playgrounds and streets: on, off, status, or a number per playground " \
+           "(and optionally a second number per street)."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("mode", str, False, "status"), ("street", int, False, -1)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import WanderToonGlobals
+        mgr = getattr(self.air, 'wanderToonMgr', None)
+        if not mgr:
+            return "The wandering Toon manager isn't running."
+        mode = args[0].lower()
+        street = args[1]
+        if mode in ("on", "start", "yes", "true"):
+            mgr.setEnabled(True)
+        elif mode in ("off", "stop", "no", "false", "none"):
+            mgr.setEnabled(False)
+            return "Wandering Toons are off."
+        elif mode.isdigit():
+            mgr.setCounts(int(mode), street if street >= 0 else None)
+        elif mode != "status":
+            return "Use on, off, status, or a number (up to {0}).".format(WanderToonGlobals.MAX_PER_AREA)
+        if not mgr.enabled:
+            return "Wandering Toons are off. Use ~npcToons on to bring them back."
+        return "Wandering Toons are on: {0} per playground, {1} per street, {2} in all across {3} areas.".format(
+            mgr.playgroundCount, mgr.streetCount, mgr.getTotal(), mgr.getAreaCount())
+
+
+class Invasion(MagicWord):
+    aliases = ["coginvasion", "startinvasion"]
+    desc = "Starts a Cog invasion: a Cog name (like f, cc, tm), random, or stop. Add a number of Cogs, and " \
+           "skeleton for Skelecogs."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("cog", str, False, "random"), ("count", int, False, 200), ("skeleton", str, False, "")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.suit import SuitDNA
+        from toontown.battle import SuitBattleGlobals
+        invMgr = self.air.suitInvasionManager
+        cog = args[0].lower()
+        if cog in ("stop", "end", "off"):
+            if not invMgr.getInvading():
+                return "There's no invasion to stop."
+            invMgr.stopInvasion()
+            return "Stopped the invasion."
+        if invMgr.getInvading():
+            return "An invasion is already going. Use ~invasion stop first."
+        if cog == "random":
+            cog = random.choice(SuitDNA.suitHeadTypes)
+        if cog not in SuitDNA.suitHeadTypes:
+            return "Unknown Cog \"{0}\". Use a short name such as f, p, cc, tm, nd, gh, ms, tf.".format(cog)
+        count = max(1, min(10000, args[1]))
+        skeleton = args[2].lower() in ("skeleton", "skel", "skelecog", "1", "yes", "true")
+        invMgr.startInvasion(cog, count, skeleton)
+        name = SuitBattleGlobals.SuitAttributes[cog]['pluralname']
+        return "Started a{0} {1} invasion of {2} Cogs.".format(" Skelecog" if skeleton else "", name, count)
+
+
+class CogBuilding(MagicWord):
+    aliases = ["dropcogbuilding", "cogtakeover"]
+    desc = "Turns a Toon building on your street into a Cog building: bossbot, lawbot, cashbot, sellbot or " \
+           "random, then floors (1-5) and building number (0 picks one)."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("dept", str, False, "random"), ("floors", int, False, 0), ("block", int, False, 0)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        from toontown.building import SuitBuildingGlobals
+        from toontown.hood import ZoneUtil
+        dept = args[0].lower()
+        if dept == "random":
+            track = random.choice(list(FunGlobals.COG_DEPTS.values()))
+        elif dept in FunGlobals.COG_DEPTS:
+            track = FunGlobals.COG_DEPTS[dept]
+        elif dept in FunGlobals.COG_DEPTS.values():
+            track = dept
+        else:
+            return "Unknown Cog type \"{0}\". Try {1} or random.".format(dept, ", ".join(FunGlobals.COG_DEPTS))
+        bm = self.air.buildingManagers.get(ZoneUtil.getBranchZone(toon.zoneId))
+        if not bm:
+            return "There are no Toon buildings here. Try a street."
+        from toontown.building.DistributedBuildingAI import DistributedBuildingAI
+        block = args[2]
+        toonBlocks = [b for b in bm.getToonBlocks()
+                      if type(bm.getBuilding(b)) is DistributedBuildingAI and bm.getBuilding(b).isToonBlock()]
+        if block:
+            if block not in toonBlocks:
+                return "Building {0} isn't a Toon building on this street.".format(block)
+        else:
+            if not toonBlocks:
+                return "Every building on this street already belongs to the Cogs."
+            block = random.choice(toonBlocks)
+        floors = max(0, min(5, args[1]))
+        # Street Cog buildings use difficulties 0-8 (Cog levels 1-9); the ones above are for other buildings
+        # and have no street building model.
+        streetDifficulties = range(min(9, len(SuitBuildingGlobals.SuitBuildingInfo)))
+        if floors:
+            difficulties = [d for d in streetDifficulties
+                            if SuitBuildingGlobals.SuitBuildingInfo[d][0][0] <= floors <=
+                            SuitBuildingGlobals.SuitBuildingInfo[d][0][1]]
+        else:
+            difficulties = list(streetDifficulties)
+            floors = None
+        difficulty = random.choice(difficulties or [0])
+        bm.getBuilding(block).suitTakeOver(track, difficulty, None if floors is None else floors - 1)
+        return "The Cogs are taking over building {0}!".format(block)
+
+
+class ReclaimBuilding(MagicWord):
+    aliases = ["toonbuilding", "toontakeover"]
+    desc = "Gives a Cog building on your street back to the Toons. Building number, or 0 for all of them."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("block", int, False, 0)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.hood import ZoneUtil
+        bm = self.air.buildingManagers.get(ZoneUtil.getBranchZone(toon.zoneId))
+        if not bm:
+            return "There are no buildings here. Try a street."
+        blocks = bm.getEstablishedSuitBlocks()
+        if args[0]:
+            if args[0] not in blocks:
+                return "Building {0} isn't a finished Cog building on this street.".format(args[0])
+            blocks = [args[0]]
+        for block in blocks:
+            bm.getBuilding(block).toonTakeOver()
+        return "Gave {0} building{1} back to the Toons.".format(len(blocks), "" if len(blocks) == 1 else "s")
+
+
+class CogSuit(MagicWord):
+    aliases = ["cogdisguise", "turnintocog"]
+    desc = "Puts the target in a Cog suit: bossbot, lawbot, cashbot, sellbot, or off."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("dept", str, False, "sellbot")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        from toontown.suit import SuitDNA
+        dept = args[0].lower()
+        if dept in ("off", "none", "toon"):
+            index = -1
+        elif dept in FunGlobals.COG_DEPTS:
+            index = SuitDNA.suitDepts.index(FunGlobals.COG_DEPTS[dept])
+        elif dept == "random":
+            index = random.randrange(len(SuitDNA.suitDepts))
+        else:
+            return "Unknown Cog type \"{0}\". Try {1} or off.".format(dept, ", ".join(FunGlobals.COG_DEPTS))
+        # Set it directly: setCogIndex only allows suits inside Cog HQs.
+        toon.cogIndex = index
+        toon.d_setCogIndex(index)
+        return "{0} is {1}.".format(toon.getName(), "a Toon again" if index == -1 else "now a Cog")
+
+
+class DestroyCogs(MagicWord):
+    aliases = ["destroycog", "killcogs", "defeatcogs"]
+    desc = "Defeats street Cogs where they stand, with their defeated animation: all (every Cog on your " \
+           "street) or Cog ids separated by commas. The admin menu's Fun tab finds the nearest ones for you."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("cogs", str, False, "all")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.hood import ZoneUtil
+        from toontown.suit.DistributedSuitAI import DistributedSuitAI
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        text = args[0].strip().lower()
+        if text == "all":
+            branchZone = ZoneUtil.getBranchZone(toon.zoneId)
+            suits = [do for do in list(self.air.doId2do.values())
+                     if isinstance(do, DistributedSuitAI) and do.sp and do.sp.zoneId == branchZone]
+        else:
+            suits = []
+            for part in text.replace(" ", ",").split(","):
+                if part.isdigit():
+                    suit = self.air.doId2do.get(int(part))
+                    if suit is not None:
+                        suits.append(suit)
+        if not suits:
+            return "There are no Cogs to destroy here."
+        destroyed = 0
+        lastError = None
+        for suit in suits:
+            error = mgr.destroyCog(suit)
+            if error:
+                lastError = error
+            else:
+                destroyed += 1
+        if not destroyed:
+            return lastError or "No Cogs could be destroyed."
+        skipped = len(suits) - destroyed
+        result = "Destroyed {0} Cog{1}.".format(destroyed, "" if destroyed == 1 else "s")
+        if skipped:
+            result += " {0} were busy in battles or flying.".format(skipped)
+        return result
+
+
+class Summon(MagicWord):
+    aliases = ["bring", "tptome"]
+    desc = "Teleports the target to you. Use it on the zone or server to bring everyone."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_OTHER, MagicWordConfig.AFFECT_BOTH]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.hood import ZoneUtil
+        if toon is invoker:
+            return None
+        zoneId = invoker.zoneId
+        self.air.magicWordManager.sendTeleportResponse(
+            avId, ZoneUtil.getBranchLoaderName(zoneId), ZoneUtil.getToonWhereName(zoneId), "",
+            ZoneUtil.getHoodId(zoneId), zoneId, invoker.doId)
+        return "Bringing {0} to you.".format(toon.getName())
+
+
+class Freeze(MagicWord):
+    aliases = ["freezetoon", "icetoon"]
+    desc = "Freezes the target in place for some seconds (default 30). Use it again, or 0, to thaw."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("seconds", int, False, -1)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        seconds = args[0]
+        if seconds < 0:
+            seconds = 0 if mgr.isFrozen(avId) else FunGlobals.DEFAULT_FREEZE_TIME
+        seconds = min(FunGlobals.MAX_FREEZE_TIME, seconds)
+        mgr.freezeToon(avId, seconds)
+        if seconds:
+            return "Froze {0} for {1} seconds.".format(toon.getName(), seconds)
+        return "Thawed {0}.".format(toon.getName())
+
+
+class DropProp(MagicWord):
+    aliases = ["drop", "spawnprop"]
+    desc = "Drops something on the target: piano, safe, anvil, weight, sandbag, flowerpot, or a giant " \
+           "mickey, minnie, goofy, donald, pluto or daisy."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("prop", str, False, "piano")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.admin import FunGlobals
+        mgr = _getFunMgr(self)
+        if not mgr:
+            return "The fun manager isn't running."
+        name = args[0].lower()
+        if name in FunGlobals.DROP_PROPS:
+            mgr.playToonEffect(avId, FunGlobals.EFFECT_DROP, prop=name)
+            return "Dropped a {0} on {1}!".format(name, toon.getName())
+        if name in FunGlobals.GIANT_CHARACTERS:
+            mgr.playToonEffect(avId, FunGlobals.EFFECT_GIANT, name=name)
+            return "A giant {0} visits {1}!".format(name.capitalize(), toon.getName())
+        return "Unknown prop \"{0}\". Try {1}.".format(
+            name, ", ".join(list(FunGlobals.DROP_PROPS) + list(FunGlobals.GIANT_CHARACTERS)))
+
+
+class MagicCat(MagicWord):
+    aliases = ["mcat"]
+    desc = "Gives the target Magic Cat's look: a black cat in plain blue with a smiley badge over the head."
+    advancedDesc = "Sets the target's DNA to a black cat with long legs, a plain blue shirt and plain blue " \
+                   "shorts, and black gloves. Black gloves mark the toon for the face badge, which every client " \
+                   "with this code draws. The DNA is saved, so the look stays after relogging. " \
+                   "Use \"~magicCat off\" to take the badge off (back to white gloves, the rest stays)."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("mode", str, False, "on")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import ToonDNA
+        from toontown.toon import MagicCatFace
+        mode = args[0].lower()
+        if mode not in ("on", "off"):
+            return "Use ~magicCat or ~magicCat off."
+        dna = ToonDNA.ToonDNA()
+        dna.makeFromNetString(toon.getDNAString())
+        MagicCatFace.applyDNA(dna, on=(mode == "on"))
+        toon.b_setDNAString(dna.makeNetString())
+        if mode == "on":
+            return "{0} is now Magic Cat!".format(toon.getName())
+        return "Took the Magic Cat badge off {0}.".format(toon.getName())
+
+
+
+class Picture(MagicWord):
+    aliases = ["pic", "standee"]
+    desc = "Replaces the target's whole toon with a flat picture. \"~picture off\" brings the toon back."
+    advancedDesc = "Saves a picture name on the target (server side, so everyone sees it and it stays after " \
+                   "relogging). Each client loads <name>.png, .jpg or .jpeg from resources/user_images/ " \
+                   "(or the folder set by the user-images-dir config) and shows it, toon-sized and facing " \
+                   "the camera, in place of the toon's body. Clients without the file see the normal toon."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("name", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import UserPicture
+        raw = args[0].strip()
+        if raw.lower() in ("off", "none", "clear", "reset"):
+            toon.b_setPicture('')
+            return "{0} is a toon again.".format(toon.getName())
+        name = UserPicture.cleanName(raw)
+        if not name:
+            return "Picture names can only use letters, numbers, - and _ (up to 40 characters)."
+        toon.b_setPicture(name)
+        msg = "{0} is now the picture \"{1}\".".format(toon.getName(), name)
+        if not UserPicture.findImage(name):
+            msg += " (Heads up: no {0}.png/.jpg found in {1} on the server machine.)".format(
+                name, UserPicture.getImageDir())
+        return msg
 
 
 # Instantiate all classes defined here to register them.
