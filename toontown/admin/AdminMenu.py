@@ -23,10 +23,16 @@ from toontown.toonbase import ToontownGlobals
 MENU_HOTKEY = 'f8'
 MENU_ACCESS_LEVEL = OTPGlobals.AccessLevelName2Int['ADMIN']
 
-PANEL_COLOR = (0.12, 0.14, 0.2, 0.88)
+PANEL_COLOR = (0.12, 0.14, 0.2, 0.96)
 BUTTON_COLOR = (0.28, 0.33, 0.45, 1)
 BUTTON_ACTIVE_COLOR = (0.95, 0.7, 0.2, 1)
 TEXT_COLOR = (1, 1, 1, 1)
+
+# The menu draws above all other 2D GUI, including the margin nametags and
+# whisper bubbles (aspect2d sort 1) and SpeedChat/popups (the gui-popup bin).
+TOP_SORT = 10000
+TOP_BIN = ('gui-popup', 10000)
+FOLLOW_TASK = 'adminMenuFollowCorner'
 
 
 def makeButton(parent, text, command, pos, width=0.36, extraArgs=None, scale=0.045):
@@ -81,6 +87,7 @@ class AdminMenu(DirectObject):
         from toontown.admin.FunTool import FunTool
         self.ToolClasses = [BuildingMoverTool, FunTool]
         self.frame = None
+        self.root = None
         self.toolButtons = []
         self.toolPanel = None
         self.tools = []
@@ -109,8 +116,14 @@ class AdminMenu(DirectObject):
             return True
         if not self.canOpen():
             return False
+        # Our own node under aspect2d with a high sort, so it is drawn (and takes
+        # clicks) after everything else; it tracks the top-left corner itself.
+        self.root = base.aspect2d.attachNewNode('adminMenuTop', TOP_SORT)
+        self.root.setBin(*TOP_BIN)
+        self.__followCorner()
+        taskMgr.add(self.__followCornerTask, FOLLOW_TASK)
         self.frame = DirectFrame(
-            parent=base.a2dTopLeft, relief=DGG.FLAT, frameColor=PANEL_COLOR,
+            parent=self.root, relief=DGG.FLAT, frameColor=PANEL_COLOR,
             frameSize=(0, 0.86, -1.04, 0), pos=(0.03, 0, -0.2))
         makeLabel(self.frame, 'Admin Menu', (0.04, 0, -0.07), scale=0.055)
         closeButton = makeButton(self.frame, 'X', self.close, (0.79, 0, -0.065), width=0.08)
@@ -139,7 +152,20 @@ class AdminMenu(DirectObject):
         self.frame.destroy()
         self.frame = None
         self.toolPanel = None
+        taskMgr.remove(FOLLOW_TASK)
+        if self.root is not None:
+            self.root.removeNode()
+            self.root = None
         self.ignoreAll()
+
+    def __followCorner(self):
+        self.root.setPos(base.a2dTopLeft.getPos())
+
+    def __followCornerTask(self, task):
+        if self.root is None:
+            return task.done
+        self.__followCorner()
+        return task.cont
 
     def selectTool(self, index):
         self.__exitCurrentTool()
