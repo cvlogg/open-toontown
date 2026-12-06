@@ -44,6 +44,29 @@ UNMOVABLE_RE = re.compile(r'^(?:street_|fishing_spot)')
 MOVABLE_SEARCH_PATTERNS = ('**/*_DNARoot;+s', '**/npc_origin_*;+s', '**/npc_fisherman_origin_*;+s',
                            '**/party_person_*;+s')
 
+# Cog HQ outdoor areas are plain models, not DNA. Their objects are keyed "hq:<model node name>".
+HQ_KEY_PREFIX = 'hq:'
+HQ_KEY_RE = re.compile(r'^hq:[A-Za-z0-9_:.\-]{1,100}(#\d{1,3})?$')
+# Characters allowed in an HQ key; anything else in a model node name becomes "_".
+HQ_NAME_BAD_CHARS_RE = re.compile(r'[^A-Za-z0-9_:.\-]')
+# Model nodes whose name contains one of these are never movable (collision groups, the sky).
+HQ_UNMOVABLE_WORDS = ('collision', 'coll_', 'sky', 'floor', 'ground', 'terrain', 'shadow')
+
+
+def getCogHQLayoutZones():
+    """Cog HQ zones with a loaded outdoor model the mover supports: courtyards, lobbies, factory exteriors."""
+    from toontown.toonbase import ToontownGlobals
+    return (ToontownGlobals.BossbotHQ, ToontownGlobals.BossbotLobby,
+            ToontownGlobals.SellbotHQ, ToontownGlobals.SellbotLobby, ToontownGlobals.SellbotFactoryExt,
+            ToontownGlobals.CashbotHQ, ToontownGlobals.CashbotLobby,
+            ToontownGlobals.LawbotHQ, ToontownGlobals.LawbotLobby, ToontownGlobals.LawbotOfficeExt)
+
+
+def makeHQKey(nodeName):
+    name = HQ_NAME_BAD_CHARS_RE.sub('_', nodeName or '')[:100] or 'node'
+    return HQ_KEY_PREFIX + name
+
+
 # Classic characters (Mickey, Goofy...) are moved by shifting their whole walking route.
 CHARACTER_KEY_PREFIX = 'cchar_'
 CHARACTER_KEY_RE = re.compile(r'^cchar_[A-Za-z]{1,40}$')
@@ -79,11 +102,15 @@ OVERRIDE_CHANGED_EVENT = 'buildingLayoutOverrideChanged'
 def getLayoutZoneId(zoneId):
     """
     Returns the layout zone for any street or playground zone, or None for
-    zones the editor does not support (interiors, estates, Cog HQs, dynamic zones).
+    zones the editor does not support (interiors, estates, Cog HQ interiors, dynamic zones).
+    Cog HQ courtyards, lobbies and factory exteriors use their own zone, rounded to 100.
     """
     if zoneId is None or zoneId <= 0 or ZoneUtil.isDynamicZone(zoneId) or ZoneUtil.tutorialDict:
         return None
-    if ZoneUtil.isCogHQZone(zoneId) or ZoneUtil.isInterior(zoneId):
+    if ZoneUtil.isCogHQZone(zoneId):
+        hqZone = zoneId - zoneId % 100
+        return hqZone if hqZone in getCogHQLayoutZones() else None
+    if ZoneUtil.isInterior(zoneId):
         return None
     canonical = ZoneUtil.getCanonicalZoneId(zoneId)
     if canonical % 1000 == 0:
@@ -109,7 +136,7 @@ def isMovableNodeName(name):
 def isValidKey(key):
     if not isinstance(key, str) or len(key) > MAX_KEY_LENGTH:
         return False
-    if CHARACTER_KEY_RE.match(key):
+    if CHARACTER_KEY_RE.match(key) or HQ_KEY_RE.match(key):
         return True
     match = OBJECT_KEY_RE.match(key)
     if not match:

@@ -5,6 +5,7 @@ from direct.fsm import State
 from . import CogHQLobby
 from toontown.hood import QuietZoneState
 from toontown.hood import ZoneUtil
+from toontown.building import BuildingLayoutGlobals
 from toontown.town import TownBattle
 from toontown.suit import Suit
 from panda3d.core import *
@@ -36,10 +37,22 @@ class CogHQLoader(StateData.StateData):
         self.loadPlaceGeom(zoneId)
 
     def loadPlaceGeom(self, zoneId):
-        pass
+        # Subclasses load self.geom, then call this. Let the admin mover move its pieces.
+        self.destroyLayoutView()
+        geom = getattr(self, 'geom', None)
+        layoutZoneId = BuildingLayoutGlobals.getLayoutZoneId(zoneId)
+        if geom and not geom.isEmpty() and layoutZoneId == zoneId:
+            from toontown.building.BuildingLayoutView import BuildingLayoutView
+            self.layoutView = BuildingLayoutView(layoutZoneId, geom, modelObjects=True)
 
     def unloadPlaceGeom(self):
-        pass
+        self.destroyLayoutView()
+
+    def destroyLayoutView(self):
+        view = getattr(self, 'layoutView', None)
+        if view:
+            view.destroy()
+        self.layoutView = None
 
     def unload(self):
         self.unloadPlaceGeom()
