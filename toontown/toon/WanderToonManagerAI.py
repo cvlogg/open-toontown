@@ -192,6 +192,23 @@ class WanderToonManagerAI:
         self.enabled = True
         self.populate()
 
+    def getToons(self, zoneId=None, doId=None):
+        """Every wandering Toon, or just the ones in a zone, or just one by its id."""
+        toons = [toon for area in self.areas for toon in area.toons if not toon.isDeleted()]
+        if doId is not None:
+            return [toon for toon in toons if toon.doId == doId]
+        if zoneId is not None:
+            return [toon for toon in toons if toon.zoneId == zoneId]
+        return toons
+
+    def setMood(self, toons, sad):
+        """Makes Toons sad (0 laff) or cheers them up (full laff). Returns how many changed."""
+        changed = 0
+        for toon in toons:
+            if toon.makeSad() if sad else toon.cheerUp():
+                changed += 1
+        return changed
+
     def getTotal(self):
         return sum(len(area.toons) for area in self.areas)
 
@@ -232,8 +249,6 @@ class WanderToonManagerAI:
         toon = DistributedWanderToonAI(self.air, area, node)
         toon.setName(self.__randomName(gender))
         toon.setDNAString(dna.makeNetString())
-        toon.setHp(15)
-        toon.setMaxHp(15)
         toon.setPositionIndex(0)
         toon.generateWithRequired(area.getStartZone(node))
         toon.start()

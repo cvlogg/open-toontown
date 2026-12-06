@@ -3813,6 +3813,20 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
     def getNametagStyle(self):
         return self.nametagStyle
 
+    # ~picture: name of an image every client shows in place of this toon's body ('' = normal toon).
+    def b_setPicture(self, name):
+        self.d_setPicture(name)
+        self.setPicture(name)
+
+    def d_setPicture(self, name):
+        self.sendUpdate('setPicture', [name])
+
+    def setPicture(self, name):
+        self.userPicture = name
+
+    def getPicture(self):
+        return getattr(self, 'userPicture', '')
+
     def logMessage(self, message):
         avId = self.air.getAvatarIdFromSender()
         if __dev__:

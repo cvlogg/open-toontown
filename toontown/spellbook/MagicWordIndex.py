@@ -229,6 +229,22 @@ class ToggleOobe(MagicWord):
         base.oobe()
         return "Oobe mode has been toggled."
 
+class Injector(MagicWord):
+    aliases = ["in"]
+    desc = "Opens the Python Injector window."
+    advancedDesc = "This Magic Word opens a separate desktop window, outside the game window, where you can type " \
+                   "Python and run it inside your own client. base, render, localAvatar and cr are predefined, " \
+                   "variables persist between runs, and errors are shown as tracebacks in the window. " \
+                   "If the window is already open, it is brought to the front."
+    execLocation = MagicWordConfig.EXEC_LOC_CLIENT
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.spellbook.CodeInjectorWindow import openInjector
+        return openInjector()
+
 class ToggleRun(MagicWord):
     aliases = ["run"]
     desc = "Toggles run mode, which gives you a faster running speed."
@@ -855,7 +871,7 @@ class NearestBuilding(MagicWord):
 
 
 class AdminMenu(MagicWord):
-    aliases = ["admin", "adminpanel"]
+    aliases = ["admin", "adminpanel", "am"]
     desc = "Opens or closes the admin menu. F8 does the same."
     execLocation = MagicWordConfig.EXEC_LOC_CLIENT
     accessLevel = 'ADMIN'
@@ -1325,6 +1341,51 @@ class PlaygroundCogs(MagicWord):
             "" if mgr.getBattleCount() == 1 else "s")
 
 
+class NpcMood(MagicWord):
+    aliases = ["npcsad", "sadtoons"]
+    desc = "Makes wandering NPC Toons sad (0 laff, like after losing a Cog battle) or cheers them up. " \
+           "Mood: sad or cheer. Who: an NPC Toon's id, zone (where you are) or all."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("mood", str, False, "sad"), ("who", str, False, "zone")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        mgr = getattr(self.air, 'wanderToonMgr', None)
+        if not mgr:
+            return "The wandering Toon manager isn't running."
+        mood = args[0].lower()
+        if mood in ("sad", "lose", "down", "0"):
+            sad = True
+        elif mood in ("cheer", "happy", "heal", "up", "full"):
+            sad = False
+        else:
+            return "Mood must be sad or cheer."
+        who = args[1].lower()
+        if who.isdigit():
+            toons = mgr.getToons(doId=int(who))
+            if not toons:
+                return "That isn't a wandering NPC Toon. Click an NPC Toon's name first."
+            where = toons[0].getName()
+        elif who in ("zone", "here"):
+            toons = mgr.getToons(zoneId=toon.zoneId)
+            where = "here"
+        elif who in ("all", "server", "everyone"):
+            toons = mgr.getToons()
+            where = "everywhere"
+        else:
+            return "Who must be an NPC Toon's id, zone or all."
+        if not toons:
+            return "There are no wandering NPC Toons {0}.".format("here" if where == "here" else "running")
+        changed = mgr.setMood(toons, sad)
+        if len(toons) == 1 and who.isdigit():
+            if not changed:
+                return "{0} is already {1}.".format(where, "sad" if sad else "at full laff")
+            return "{0} is {1}.".format(where, "sad now" if sad else "cheered up")
+        return "{0} {1} NPC Toon{2} {3}.".format("Made" if sad else "Cheered up", changed, "" if changed == 1 else "s",
+                                                 ("sad " if sad else "") + where)
+
+
 class Invasion(MagicWord):
     aliases = ["coginvasion", "startinvasion"]
     desc = "Starts a Cog invasion: a Cog name (like f, cc, tm), random, or stop. Add a number of Cogs, and " \
@@ -1567,6 +1628,61 @@ class DropProp(MagicWord):
             return "A giant {0} visits {1}!".format(name.capitalize(), toon.getName())
         return "Unknown prop \"{0}\". Try {1}.".format(
             name, ", ".join(list(FunGlobals.DROP_PROPS) + list(FunGlobals.GIANT_CHARACTERS)))
+
+
+class MagicCat(MagicWord):
+    aliases = ["mcat"]
+    desc = "Gives the target Magic Cat's look: a black cat in plain blue with a smiley badge over the head."
+    advancedDesc = "Sets the target's DNA to a black cat with long legs, a plain blue shirt and plain blue " \
+                   "shorts, and black gloves. Black gloves mark the toon for the face badge, which every client " \
+                   "with this code draws. The DNA is saved, so the look stays after relogging. " \
+                   "Use \"~magicCat off\" to take the badge off (back to white gloves, the rest stays)."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("mode", str, False, "on")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import ToonDNA
+        from toontown.toon import MagicCatFace
+        mode = args[0].lower()
+        if mode not in ("on", "off"):
+            return "Use ~magicCat or ~magicCat off."
+        dna = ToonDNA.ToonDNA()
+        dna.makeFromNetString(toon.getDNAString())
+        MagicCatFace.applyDNA(dna, on=(mode == "on"))
+        toon.b_setDNAString(dna.makeNetString())
+        if mode == "on":
+            return "{0} is now Magic Cat!".format(toon.getName())
+        return "Took the Magic Cat badge off {0}.".format(toon.getName())
+
+
+
+class Picture(MagicWord):
+    aliases = ["pic", "standee"]
+    desc = "Replaces the target's whole toon with a flat picture. \"~picture off\" brings the toon back."
+    advancedDesc = "Saves a picture name on the target (server side, so everyone sees it and it stays after " \
+                   "relogging). Each client loads <name>.png, .jpg or .jpeg from resources/user_images/ " \
+                   "(or the folder set by the user-images-dir config) and shows it, toon-sized and facing " \
+                   "the camera, in place of the toon's body. Clients without the file see the normal toon."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("name", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import UserPicture
+        raw = args[0].strip()
+        if raw.lower() in ("off", "none", "clear", "reset"):
+            toon.b_setPicture('')
+            return "{0} is a toon again.".format(toon.getName())
+        name = UserPicture.cleanName(raw)
+        if not name:
+            return "Picture names can only use letters, numbers, - and _ (up to 40 characters)."
+        toon.b_setPicture(name)
+        msg = "{0} is now the picture \"{1}\".".format(toon.getName(), name)
+        if not UserPicture.findImage(name):
+            msg += " (Heads up: no {0}.png/.jpg found in {1} on the server machine.)".format(
+                name, UserPicture.getImageDir())
+        return msg
 
 
 # Instantiate all classes defined here to register them.
