@@ -156,6 +156,7 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
         self.ghostMode = 0
         self.immortalMode = 0
         self.instantKillMode = 0
+        self.gagCheatMode = simbase.config.GetBool('gag-cheat-mode', False)
         self.numPies = 0
         self.pieType = 0
         self._isGM = False
@@ -2378,6 +2379,9 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
 
     def setInstantKillMode(self, flag):
         self.instantKillMode = flag
+
+    def setGagCheatMode(self, flag):
+        self.gagCheatMode = flag
 
     def b_setSpeedChatStyleIndex(self, index):
         self.setSpeedChatStyleIndex(index)

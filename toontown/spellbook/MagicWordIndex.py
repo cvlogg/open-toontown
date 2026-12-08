@@ -320,6 +320,39 @@ class Inventory(MagicWord):
             toon.d_setInventory(toon.inventory.makeNetString())
             return ("Zeroing inventory for " + toon.getName() + ".")
 
+class MaxGags(MagicWord):
+    aliases = ["gagcheat", "godgags"]
+    desc = "Gag cheat mode: hold 99 of every gag, gags never miss, and every gag does 255 damage to Cogs."
+    advancedDesc = "Toggles gag cheat mode for the target. While it is on, the target can hold 99 of each gag " \
+                   "(the gag pouch size is ignored), their gags always hit, and every attack gag does 255 damage " \
+                   "to Cogs. Turning it on (or running it again with 'fill') fills every unlocked gag to 99. " \
+                   "Use 'on', 'off', 'fill' or leave it empty to toggle. The mode resets when the toon logs out " \
+                   "unless 'gag-cheat-mode #t' is set in the AI config."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("mode", str, False, "")]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        mode = args[0].lower()
+        if mode in ("on", "1", "true"):
+            enable = True
+        elif mode in ("off", "0", "false"):
+            enable = False
+        elif mode in ("fill", "restock", "refill"):
+            enable = True
+        elif mode == "":
+            enable = not toon.gagCheatMode
+        else:
+            return "Unknown option '{}'. Use on, off, fill, or nothing to toggle.".format(args[0])
+
+        toon.setGagCheatMode(enable)
+        if not enable:
+            return "Gag cheat mode is off for {}. Gags they already hold are kept.".format(toon.getName())
+
+        toon.inventory.fillForGagCheat()
+        toon.d_setInventory(toon.inventory.makeNetString())
+        return "Gag cheat mode is on for {}: 99 of every unlocked gag, no misses, 255 damage.".format(toon.getName())
+
 class SetPinkSlips(MagicWord):
     # this command gives the target toon the specified amount of pink slips
     # default is 255

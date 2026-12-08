@@ -100,7 +100,7 @@ class InventoryBase(DirectObject.DirectObject):
         if hasattr(self.toon, 'experience') and hasattr(self.toon.experience, 'getExpLevel'):
             if self.toon.experience.getExpLevel(track) >= level and self.toon.hasTrackAccess(track):
                 if self.numItem(track, level) <= max - amount:
-                    if self.totalProps + amount <= self.toon.getMaxCarry() or level > LAST_REGULAR_GAG_LEVEL:
+                    if self.totalProps + amount <= self.toon.getMaxCarry() or level > LAST_REGULAR_GAG_LEVEL or self.hasGagCheat():
                         if not (unpaid and Levels[track][level] > UnpaidMaxSkills[track]):
                             self.inventory[track][level] += amount
                             self.totalProps += amount
@@ -155,9 +155,14 @@ class InventoryBase(DirectObject.DirectObject):
         else:
             return 0
 
+    def hasGagCheat(self):
+        return getattr(self.toon, 'gagCheatMode', 0)
+
     def getMax(self, track, level):
         if type(track) == type(''):
             track = Tracks.index(track)
+        if self.hasGagCheat():
+            return GagCheatMaxCount
         maxList = CarryLimits[track]
         if self.toon.experience:
             return maxList[self.toon.experience.getExpLevel(track)][level]
@@ -290,6 +295,18 @@ class InventoryBase(DirectObject.DirectObject):
 
         self.calcTotalProps()
         return None
+
+    def fillForGagCheat(self):
+        # Give the toon GagCheatMaxCount of every gag it has unlocked,
+        # ignoring the gag pouch size.
+        for track in range(len(Tracks)):
+            if not self.toon.hasTrackAccess(track):
+                continue
+            for level in range(len(Levels[track])):
+                if self.toon.experience.getExpLevel(track) >= level:
+                    self.inventory[track][level] = GagCheatMaxCount
+
+        self.calcTotalProps()
 
     def NPCMaxOutInv(self, targetTrack = -1):
         result = 0
