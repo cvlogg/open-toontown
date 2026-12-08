@@ -1117,12 +1117,11 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
 
                 def handleGetPetProxy(success, petProxy, petId=petId, zoneId=zoneId, toonId=toonId):
                     if success:
-                        if petId not in simbase.air.doId2do:
-                            simbase.air.requestDeleteDoId(petId)
-                        else:
-                            petDO = simbase.air.doId2do[petId]
-                            petDO.requestDelete()
-                            simbase.air.deleteDistObject(petDO)
+                        if petId in simbase.air.doId2do or toonId in self.pets or self.isDeleted():
+                            # The Doodle is already out (at an estate, or a
+                            # proxy from an earlier request).
+                            self.notify.info('pet %s is already out; not making a battle proxy' % petId)
+                            return
                         petProxy.dbObject = 1
                         petProxy.generateWithRequiredAndId(petId, self.air.districtId, zoneId)
                         petProxy.broadcastDominantMood()
@@ -1818,19 +1817,14 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
         return None
 
     def getPetProxyObject(self, petId, callback):
-        doneEvent = 'readPet-%s' % self._getNextSerialNum()
-        dbo = DatabaseObject.DatabaseObject(self.air, petId, doneEvent=doneEvent)
-        pet = dbo.readPetProxy()
-
-        def handlePetProxyRead(dbo, retCode, callback=callback, pet=pet):
-            success = retCode == 0
-            if not success:
+        # Read the Doodle out of the Astron database (the old DatabaseObject
+        # messages don't exist there).
+        def handlePetProxyRead(petProxy):
+            if petProxy is None:
                 self.notify.warning('pet DB read failed')
-                pet = None
-            callback(success, pet)
-            return
+            callback(petProxy is not None, petProxy)
 
-        self.acceptOnce(doneEvent, handlePetProxyRead)
+        self.air.petMgr.generatePetProxy(petId, handlePetProxyRead)
 
     def _getNextSerialNum(self):
         num = self.serialNum

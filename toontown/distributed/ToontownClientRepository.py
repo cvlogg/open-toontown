@@ -428,11 +428,30 @@ class ToontownClientRepository(OTPClientRepository.OTPClientRepository):
             pad.delayDelete.destroy()
 
     def __sendGetAvatarDetails(self, avId):
+        pad = self.__queryAvatarMap[avId]
+        if __astron__:
+            # Astron doesn't know CLIENT_GET_AVATAR_DETAILS (and drops the
+            # connection on unknown messages), so ask the AI through our Toon.
+            localAvatar = getattr(base, 'localAvatar', None)
+            dclassName = pad.args[0] if pad.args else 'DistributedToon'
+            if localAvatar is None or not getattr(localAvatar, 'doId', None):
+                self.handleAstronAvatarDetailsResp(avId, 1, b'')
+                return
+            localAvatar.sendUpdate('requestAvatarDetails', [avId, dclassName])
+            return
         datagram = PyDatagram()
-        avatar = self.__queryAvatarMap[avId].avatar
+        avatar = pad.avatar
         datagram.addUint16(avatar.getRequestID())
         datagram.addUint32(avId)
         self.send(datagram)
+
+    def handleAstronAvatarDetailsResp(self, avId, returnCode, blob):
+        datagram = PyDatagram()
+        datagram.addUint32(avId)
+        datagram.addUint8(returnCode)
+        if returnCode == 0:
+            datagram.appendData(blob)
+        self.handleGetAvatarDetailsResp(PyDatagramIterator(datagram))
 
     def handleGetAvatarDetailsResp(self, di):
         avId = di.getUint32()
@@ -887,6 +906,11 @@ class ToontownClientRepository(OTPClientRepository.OTPClientRepository):
             return
 
         def petDetailsCallback(petAvatar):
+            if petAvatar is None:
+                self.notify.warning("Couldn't load the details of our Doodle %s." % doId)
+                if callback:
+                    callback()
+                return
             handle = PetHandle.PetHandle(petAvatar)
             self.friendsMap[doId] = handle
             petAvatar.disable()

@@ -566,6 +566,8 @@ dclass DistributedToon : DistributedPlayer {
   setPetId(uint32 = 0) required broadcast ownrecv db;
   setPetMovie(uint32, uint8) ownsend airecv;
   setPetTutorialDone(uint8 = 0) required ownsend airecv db;
+  requestAvatarDetails(uint32, string) ownsend airecv;
+  avatarDetailsResp(uint32, uint8, blob) ownrecv;
   setFishBingoTutorialDone(uint8 = 0) required ownsend airecv db;
   setFishBingoMarkTutorialDone(uint8 = 0) required ownsend airecv db;
   setKartBodyType(int8 = -1) required broadcast ownrecv db;
