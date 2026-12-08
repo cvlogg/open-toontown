@@ -47,6 +47,16 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
         except Exception:
             self.notify.warning('Could not scan the database for pending names:\n%s' % traceback.format_exc())
 
+    # The database knows Toons as the dc class DistributedToon. The AI's
+    # dclassesByName keys it as DistributedToonAI (only the UberDOG has
+    # DistributedToonUD), so look it up by its dc name instead.
+
+    def __getToonDClass(self):
+        return self.air.getDcFile().getClassByName('DistributedToon')
+
+    def __isToon(self, dclass):
+        return dclass is not None and dclass.getName() == 'DistributedToon'
+
     # Client requests
 
     def requestPendingNames(self):
@@ -138,10 +148,14 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
                 self.notify.warning('judgeName failed:\n%s' % traceback.format_exc())
                 finish(False, 'Something went wrong; see the AI log.')
 
-        self.air.dbInterface.queryObject(self.air.dbId, avId, handleToon)
+        try:
+            self.air.dbInterface.queryObject(self.air.dbId, avId, handleToon)
+        except Exception:
+            self.notify.warning('judgeName query failed:\n%s' % traceback.format_exc())
+            finish(False, 'Something went wrong; see the AI log.')
 
     def __judgeToon(self, avId, approve, dclass, fields, finish):
-        if dclass is None or dclass != self.air.dclassesByName['DistributedToonUD']:
+        if not self.__isToon(dclass):
             NameApprovalGlobals.removeFromQueue(avId)
             finish(False, 'Toon %d was not found, so it was taken off the list.' % avId)
             return
@@ -175,6 +189,13 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
         newState = 'APPROVED' if approve else 'REJECTED'
 
         def handleUpdated(failedFields):
+            try:
+                handleUpdatedInner(failedFields)
+            except Exception:
+                self.notify.warning('judgeName update failed:\n%s' % traceback.format_exc())
+                finish(False, 'Something went wrong; see the AI log.')
+
+        def handleUpdatedInner(failedFields):
             if failedFields:
                 NameApprovalGlobals.removeFromQueue(avId)
                 finish(False, '%s changed while this was being judged; refresh and try again.' % oldName)
@@ -183,7 +204,7 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
             finish(True, '%s "%s" (Toon %d). They will see it on the Pick-a-Toon screen.' %
                    ('Approved' if approve else 'Rejected', wishName, avId))
 
-        self.air.dbInterface.updateObject(self.air.dbId, avId, self.air.dclassesByName['DistributedToonUD'],
+        self.air.dbInterface.updateObject(self.air.dbId, avId, self.__getToonDClass(),
                                           {'WishNameState': (newState,)},
                                           {'WishNameState': ('PENDING',), 'WishName': (wishName,)},
                                           handleUpdated)
@@ -230,11 +251,16 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
         for avId in candidates:
             def handleToon(dclass, fields, avId=avId):
                 try:
-                    if dclass == self.air.dclassesByName['DistributedToonUD'] and \
-                            fields.get('WishNameState', [''])[0] == 'PENDING' and fields.get('WishName', [''])[0]:
+                    if self.__isToon(dclass) and fields.get('WishNameState', [''])[0] == 'PENDING' and \
+                            fields.get('WishName', [''])[0]:
                         NameApprovalGlobals.addToQueue(avId, fields['WishName'][0], fields.get('setName', [''])[0])
                         self.notify.info('Found pending name %r for Toon %d.' % (fields['WishName'][0], avId))
-                finally:
+                except Exception:
+                    # A database callback must never take the district down.
+                    self.notify.warning('Rescan of Toon %d failed:\n%s' % (avId, traceback.format_exc()))
+                try:
                     checked(avId)
+                except Exception:
+                    self.notify.warning('Rescan callback failed:\n%s' % traceback.format_exc())
 
             self.air.dbInterface.queryObject(self.air.dbId, avId, handleToon)
