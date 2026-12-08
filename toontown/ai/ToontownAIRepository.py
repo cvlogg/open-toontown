@@ -52,6 +52,7 @@ from toontown.shtiker.CogPageManagerAI import CogPageManagerAI
 from toontown.spellbook.ToontownMagicWordManagerAI import ToontownMagicWordManagerAI
 from toontown.building.DistributedBuildingLayoutMgrAI import DistributedBuildingLayoutMgrAI
 from toontown.admin.DistributedAdminFunMgrAI import DistributedAdminFunMgrAI
+from toontown.admin.DistributedNameApprovalMgrAI import DistributedNameApprovalMgrAI
 from toontown.toon.WanderToonManagerAI import WanderToonManagerAI
 from toontown.suit.PlaygroundSuitManagerAI import PlaygroundSuitManagerAI
 from toontown.suit.SuitInvasionManagerAI import SuitInvasionManagerAI
@@ -247,6 +248,10 @@ class ToontownAIRepository(ToontownInternalRepository):
         # Generate our admin fun manager (the admin menu's Fun tab)...
         self.adminFunMgr = DistributedAdminFunMgrAI(self)
         self.adminFunMgr.generateWithRequired(OTP_ZONE_ID_MANAGEMENT)
+
+        # Generate our name approval manager (the admin menu's Names tab)...
+        self.nameApprovalMgr = DistributedNameApprovalMgrAI(self)
+        self.nameApprovalMgr.generateWithRequired(OTP_ZONE_ID_MANAGEMENT)
 
         # Generate our Tutorial manager...
         self.tutorialManager = TutorialManagerAI(self)

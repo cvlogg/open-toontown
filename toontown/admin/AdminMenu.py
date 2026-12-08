@@ -85,7 +85,8 @@ class AdminMenu(DirectObject):
         DirectObject.__init__(self)
         from toontown.admin.BuildingMoverTool import BuildingMoverTool
         from toontown.admin.FunTool import FunTool
-        self.ToolClasses = [BuildingMoverTool, FunTool]
+        from toontown.admin.NameApprovalTool import NameApprovalTool
+        self.ToolClasses = [BuildingMoverTool, FunTool, NameApprovalTool]
         self.frame = None
         self.root = None
         self.toolButtons = []
@@ -122,9 +123,11 @@ class AdminMenu(DirectObject):
         self.root.setBin(*TOP_BIN)
         self.__followCorner()
         taskMgr.add(self.__followCornerTask, FOLLOW_TASK)
+        # Each extra row of tool buttons pushes the tool panel down, so grow the frame to match.
+        rows = (len(self.ToolClasses) + 1) // 2
         self.frame = DirectFrame(
             parent=self.root, relief=DGG.FLAT, frameColor=PANEL_COLOR,
-            frameSize=(0, 0.86, -1.04, 0), pos=(0.03, 0, -0.2))
+            frameSize=(0, 0.86, -0.96 - 0.08 * rows, 0), pos=(0.03, 0, -0.2))
         makeLabel(self.frame, 'Admin Menu', (0.04, 0, -0.07), scale=0.055)
         closeButton = makeButton(self.frame, 'X', self.close, (0.79, 0, -0.065), width=0.08)
         closeButton.setColorScale(1, 0.7, 0.7, 1)

@@ -19,6 +19,7 @@ from direct.distributed.MsgTypes import (
 
 from otp.otpbase import OTPGlobals
 
+from toontown.admin import NameApprovalGlobals
 from toontown.makeatoon.NameGenerator import NameGenerator
 from toontown.toon.ToonDNA import ToonDNA
 from toontown.toonbase import TTLocalizer
@@ -582,6 +583,7 @@ class SetNameTypedOperation(AvatarOperation):
         self.setCallback(self.__handleRetrieveAvatar)
         self.avId = None
         self.name = None
+        self.oldName = ''
 
     def start(self, avId, name):
         self.avId = avId
@@ -617,6 +619,8 @@ class SetNameTypedOperation(AvatarOperation):
             self._handleCloseConnection('Avatar is not in a nameable state!')
             return
 
+        self.oldName = fields['setName'][0]
+
         # Now we can move on to the judging!
         self.__handleJudgeName()
 
@@ -627,6 +631,11 @@ class SetNameTypedOperation(AvatarOperation):
                                                            self.loginManager.air.dclassesByName['DistributedToonUD'],
                                                            {'WishNameState': ('PENDING',),
                                                             'WishName': (self.name,)})
+            # Queue it for an admin to approve or reject in the admin menu's Names tab.
+            try:
+                NameApprovalGlobals.addToQueue(self.avId, self.name, self.oldName)
+            except Exception as e:
+                self.loginManager.notify.warning('Could not queue name %r for approval: %s' % (self.name, e))
 
         self.loginManager.sendUpdateToAccountId(self.sender, 'nameTypedResponse', [self.avId, status])
         self._handleDone()
@@ -706,6 +715,10 @@ class RemoveAvatarOperation(GetAvatarsOperation):
 
         index = self.avList.index(self.avId)
         self.avList[index] = 0
+        try:
+            NameApprovalGlobals.removeFromQueue(self.avId)
+        except Exception:
+            pass
         avatarsRemoved = list(self.account.get('ACCOUNT_AV_SET_DEL', []))
         avatarsRemoved.append([self.avId, int(time.time())])
         estateId = self.account.get('ESTATE_ID', 0)
