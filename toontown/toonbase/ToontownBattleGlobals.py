@@ -93,6 +93,10 @@ Levels = [[0,
 regMaxSkill = 10000
 UberSkill = 500
 MaxSkill = UberSkill + regMaxSkill
+# Gag cheat mode (~maxGags magic word / gag-cheat-mode config): how many of
+# each gag a toon can hold, and how much damage every gag does to a cog.
+GagCheatMaxCount = 99
+GagCheatDamage = 255
 UnpaidMaxSkills = [Levels[0][1] - 1,
  Levels[1][1] - 1,
  Levels[2][1] - 1,
