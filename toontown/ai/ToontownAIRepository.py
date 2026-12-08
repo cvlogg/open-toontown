@@ -37,6 +37,8 @@ from toontown.pets.PetManagerAI import PetManagerAI
 from toontown.quest.QuestManagerAI import QuestManagerAI
 from toontown.racing import RaceGlobals
 from toontown.fishing.DistributedFishingPondAI import DistributedFishingPondAI
+from toontown.fishing.FishManagerAI import FishManagerAI
+from toontown.safezone.DistributedFishingSpotAI import DistributedFishingSpotAI
 from toontown.racing.DistributedLeaderBoardAI import DistributedLeaderBoardAI
 from toontown.racing.DistributedRacePadAI import DistributedRacePadAI
 from toontown.racing.DistributedStartingBlockAI import DistributedStartingBlockAI
@@ -81,6 +83,7 @@ class ToontownAIRepository(ToontownInternalRepository):
         self.zoneAllocator = None
         self.zoneId2owner = {}
         self.questManager = None
+        self.fishManager = None
         self.promotionMgr = None
         self.cogPageManager = None
         self.raceMgr = None
@@ -166,6 +169,7 @@ class ToontownAIRepository(ToontownInternalRepository):
 
         # Create our quest manager...
         self.questManager = QuestManagerAI(self)
+        self.fishManager = FishManagerAI(self)
 
         # Create our promotion manager...
         self.promotionMgr = PromotionManagerAI(self)
@@ -429,7 +433,19 @@ class ToontownAIRepository(ToontownInternalRepository):
         return fishingPonds, fishingPondGroups
 
     def findFishingSpots(self, dnaData, pond):
-        return []  # TODO
+        fishingSpots = []
+        for i in range(dnaData.getNumChildren()):
+            child = dnaData.at(i)
+            if 'fishing_spot' in child.getName():
+                x, y, z = child.getPos()
+                h, p, r = child.getHpr()
+                spot = DistributedFishingSpotAI(self, pond, x, y, z, h, p, r)
+                spot.generateWithRequired(pond.zoneId)
+                fishingSpots.append(spot)
+            else:
+                fishingSpots.extend(self.findFishingSpots(child, pond))
+
+        return fishingSpots
 
     def findPartyHats(self, dnaData, zoneId):
         return []  # TODO
