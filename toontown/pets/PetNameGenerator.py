@@ -24,6 +24,7 @@ class PetNameGenerator:
         if AppRunnerGlobal.appRunner:
             searchPath.appendDirectory(Filename.expandFrom('$TT_3_ROOT/phase_3/etc'))
         else:
+            searchPath.appendDirectory(Filename('resources/phase_3/etc'))
             searchPath.appendDirectory(Filename('phase_3/etc'))
             if os.path.expandvars('$TOONTOWN') != '':
                 searchPath.appendDirectory(Filename.fromOsSpecific(os.path.expandvars('$TOONTOWN/src/configfiles')))
@@ -37,10 +38,12 @@ class PetNameGenerator:
         input = StreamReader(vfs.openReadFile(filename, 1), 1)
         currentLine = input.readline()
         while currentLine:
-            if currentLine.lstrip()[0:1] != '#':
+            if isinstance(currentLine, bytes):
+                currentLine = currentLine.decode('utf-8', 'replace')
+            if currentLine.strip() and currentLine.lstrip()[0:1] != '#':
                 a1 = currentLine.find('*')
                 a2 = currentLine.find('*', a1 + 1)
-                self.nameDictionary[int(currentLine[0:a1])] = (int(currentLine[a1 + 1:a2]), currentLine[a2 + 1:len(currentLine) - 1].strip())
+                self.nameDictionary[int(currentLine[0:a1])] = (int(currentLine[a1 + 1:a2]), currentLine[a2 + 1:].strip())
             currentLine = input.readline()
 
         masterList = [self.boyFirsts, self.girlFirsts, self.neutralFirsts]

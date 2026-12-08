@@ -205,7 +205,7 @@ class DistributedPet(DistributedSmoothNode.DistributedSmoothNode, Pet.Pet, PetBa
         DistributedSmoothNode.DistributedSmoothNode.announceGenerate(self)
         if hasattr(self, 'petName'):
             Pet.Pet.setName(self, self.petName)
-        self.traits = PetTraits.PetTraits(self.traitSeed, self.safeZone)
+        self.traits = PetTraits.PetTraits(self.traitSeed, self.safeZone, traitValueList=self.traitList)
         self.mood = PetMood.PetMood(self)
         for mood, value in list(self.requiredMoodComponents.items()):
             self.mood.setComponent(mood, value, announce=0)

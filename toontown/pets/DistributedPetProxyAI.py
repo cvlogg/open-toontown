@@ -37,7 +37,7 @@ class DistributedPetProxyAI(DistributedObjectAI.DistributedObjectAI):
         self.__generateDistMoodFuncs()
 
     def getSetterName(self, valueName, prefix = 'set'):
-        return '%s%s%s' % (prefix, string.upper(valueName[0]), valueName[1:])
+        return '%s%s%s' % (prefix, valueName[0].upper(), valueName[1:])
 
     def setDNA(self, dna):
         head, ears, nose, tail, body, color, colorScale, eyes, gender = dna
@@ -280,10 +280,10 @@ class DistributedPetProxyAI(DistributedObjectAI.DistributedObjectAI):
             self.requiredMoodComponents[component] = value
 
     def __handleMoodGet(self, component):
-        if self.isGenerated():
+        if self.isGenerated() and hasattr(self, 'mood'):
             return self.mood.getComponent(component)
         else:
-            return 0.0
+            return self.requiredMoodComponents.get(component, 0.0)
 
     def __generateDistMoodFuncs(self):
         for compName in PetMood.PetMood.Components:
@@ -356,8 +356,7 @@ class DistributedPetProxyAI(DistributedObjectAI.DistributedObjectAI):
 
     def generate(self):
         DistributedObjectAI.DistributedObjectAI.generate(self)
-        self.traits = PetTraits.PetTraits(self.traitSeed, self.safeZone)
-        print(self.traits.traits)
+        self.traits = PetTraits.PetTraits(self.traitSeed, self.safeZone, traitValueList=self.traitList)
         for i in range(len(self.traitList)):
             value = self.traitList[i]
             if value == 0.0:

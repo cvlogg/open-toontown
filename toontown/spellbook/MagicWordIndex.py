@@ -353,6 +353,53 @@ class MaxGags(MagicWord):
         toon.d_setInventory(toon.inventory.makeNetString())
         return "Gag cheat mode is on for {}: 99 of every unlocked gag, no misses, 255 damage.".format(toon.getName())
 
+class MaxDoodle(MagicWord):
+    aliases = ["maxpet", "maxdoodles", "maxpets"]
+    desc = "Maxes the target's Doodle: every trick at full aptitude, best traits, and a perfectly content mood."
+    advancedDesc = "Teaches the target toon every Doodle trick phrase, then sets their Doodle's trick aptitudes " \
+                   "to 100%, every trait to its best possible value, and every need (hunger, boredom, " \
+                   "loneliness...) to zero. If the toon has no Doodle yet, a random one is adopted for free " \
+                   "first. Works whether the Doodle is out at the estate or not."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = []
+
+    def handleWord(self, invoker, avId, toon, *args):
+        if not getattr(simbase, 'wantPets', False) or not getattr(simbase.air, 'petMgr', None):
+            return "Doodles are turned off on this server (want-pets)."
+
+        from toontown.pets import PetTricks
+        from toontown.hood import ZoneUtil
+        petMgr = simbase.air.petMgr
+
+        # Every trick phrase for the SpeedChat Doodle menu.
+        phrases = list(toon.getPetTrickPhrases())
+        for trickId in PetTricks.ScId2trickId.values():
+            if int(trickId) not in phrases:
+                phrases.append(int(trickId))
+        toon.b_setPetTrickPhrases(sorted(phrases))
+
+        petId = toon.getPetId()
+        if petId:
+            petMgr.maxPet(petId)
+            return "Maxed {}'s Doodle: all tricks at 100%, best traits, content mood, and every trick phrase.".format(
+                toon.getName())
+
+        from toontown.pets import PetConstants
+        from toontown.toonbase import ToontownGlobals
+        safeZoneId = ZoneUtil.getCanonicalSafeZoneId(toon.zoneId)
+        if safeZoneId not in PetConstants.ZoneToCostRange:
+            safeZoneId = ToontownGlobals.ToontownCentral
+        seed = random.randrange(1, 0x7FFFFFFF - 0x100000)
+        toonName = toon.getName()
+
+        from toontown.pets import PetUtil
+        petName = PetUtil.getPetInfoFromSeed(seed, safeZoneId)[0]
+        petMgr.createNewPetFromSeed(toon.doId, seed, gender=random.randint(0, 1), safeZoneId=safeZoneId,
+                                    name=petName, extraFields=petMgr.getMaxedFields())
+        return "{} had no Doodle, so they adopted a free one, already maxed (all tricks, best traits, " \
+               "content mood). Go to the estate to see it.".format(toonName)
+
 class SetPinkSlips(MagicWord):
     # this command gives the target toon the specified amount of pink slips
     # default is 255

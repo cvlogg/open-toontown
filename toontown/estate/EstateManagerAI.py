@@ -44,6 +44,8 @@ class EstateManagerAI(DistributedObjectAI):
         self.av2owner = {}
         # ownerId -> avIds waiting for that estate to finish building.
         self.pending = {}
+        # ownerId -> {petId: DistributedPetAI} for the household's Doodles.
+        self.estatePets = {}
         self.estateDNA = None
         self.estateDNALoaded = False
 
@@ -198,6 +200,7 @@ class EstateManagerAI(DistributedObjectAI):
         self.houses[ownerId] = houses
 
         self.createFishing(ownerId, zoneId)
+        self.loadEstatePets(ownerId, estate, zoneId, avSet)
         self.notify.info('Opened estate for %d in zone %d.' % (ownerId, zoneId))
 
         for avId in waiting:
@@ -237,8 +240,66 @@ class EstateManagerAI(DistributedObjectAI):
         except Exception as e:
             self.notify.warning('Could not set up fishing for estate %d: %s' % (ownerId, e))
 
+    def loadEstatePets(self, ownerId, estate, zoneId, avSet):
+        """
+        Brings out the Doodle of every Toon in the household.
+        """
+        self.estatePets.setdefault(ownerId, {})
+        if not getattr(simbase, 'wantPets', False) or not getattr(self.air, 'petMgr', None):
+            return
+
+        def petLoaded(pet):
+            if pet is None:
+                return
+            if self.estate.get(ownerId) is not estate:
+                # The estate closed while the Doodle was loading.
+                if not pet.isDeleted():
+                    pet.requestDelete()
+                return
+            self.estatePets[ownerId][pet.doId] = pet
+
+        def spawn(petId):
+            if petId and self.estate.get(ownerId) is estate and petId not in self.estatePets[ownerId]:
+                self.air.petMgr.generatePet(petId, zoneId, petLoaded)
+
+        for avId in avSet:
+            if not avId:
+                continue
+            av = self.air.doId2do.get(avId)
+            if av and hasattr(av, 'getPetId'):
+                spawn(av.getPetId())
+            elif hasattr(self.air, 'dbInterface'):
+                def gotToon(dclass, fields, avId=avId):
+                    petId = (fields or {}).get('setPetId', (0,))
+                    spawn(petId[0] if isinstance(petId, (list, tuple)) else petId)
+
+                self.air.dbInterface.queryObject(self.air.dbId, avId, gotToon)
+
+    def addEstatePet(self, avId):
+        """
+        Brings out avId's Doodle if their household's estate is open, such as
+        when a friend is still visiting it while they adopt one.
+        """
+        av = self.air.doId2do.get(avId)
+        if not av or not av.getPetId():
+            return
+        for ownerId, houses in list(self.houses.items()):
+            if any(house.avatarId == avId for house in houses):
+                estate = self.estate.get(ownerId)
+                zoneId = self.estateZone.get(ownerId)
+                if estate and zoneId is not None:
+                    self.loadEstatePets(ownerId, estate, zoneId, [avId])
+                return
+
+    def removeEstatePet(self, petId):
+        for pets in self.estatePets.values():
+            pets.pop(petId, None)
+
     def closeEstate(self, ownerId):
         estate = self.estate.pop(ownerId, None)
+        for pet in list(self.estatePets.pop(ownerId, {}).values()):
+            if not pet.isDeleted():
+                pet.requestDelete()
         for obj in self.estateObjects.pop(ownerId, []):
             if not obj.isDeleted():
                 obj.requestDelete()
@@ -267,14 +328,41 @@ class EstateManagerAI(DistributedObjectAI):
             self.av2owner[avId] = ownerId
             self.visitors[ownerId].add(avId)
             self.accept(self.air.getAvatarExitEvent(avId), self.removeVisitor, extraArgs=[avId])
+            self.setToonInEstate(avId, ownerId)
 
         self.sendUpdateToAvatarId(avId, 'setEstateZone', [ownerId, self.estateZone[ownerId]])
+
+    def setToonInEstate(self, avId, ownerId):
+        """
+        Lets the estate's Doodles notice the Toon (DistributedToonAI keeps a
+        collision sphere for them while it's in an estate).
+        """
+        av = self.air.doId2do.get(avId)
+        if not getattr(simbase, 'wantPets', False) or not av or not hasattr(av, 'enterEstate'):
+            return
+        try:
+            if av.isInEstate():
+                av.exitEstate()
+            av.enterEstate(ownerId, self.estateZone[ownerId])
+        except Exception as e:
+            self.notify.warning('Could not put %d in estate %d for the Doodles: %s' % (avId, ownerId, e))
+
+    def setToonOutOfEstate(self, avId):
+        av = self.air.doId2do.get(avId)
+        if not getattr(simbase, 'wantPets', False) or not av or not hasattr(av, 'isInEstate'):
+            return
+        try:
+            if av.isInEstate():
+                av.exitEstate()
+        except Exception as e:
+            self.notify.warning('Could not take %d out of their estate: %s' % (avId, e))
 
     def removeVisitor(self, avId):
         ownerId = self.av2owner.pop(avId, None)
         self.ignore(self.air.getAvatarExitEvent(avId))
         if ownerId is None:
             return
+        self.setToonOutOfEstate(avId)
         visitors = self.visitors.get(ownerId)
         if visitors is not None:
             visitors.discard(avId)

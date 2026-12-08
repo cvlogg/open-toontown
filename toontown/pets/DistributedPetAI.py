@@ -1,4 +1,5 @@
 from panda3d.core import *
+from panda3d.toontown import *
 from direct.showbase.PythonUtil import weightedChoice, randFloat, lerp
 from direct.showbase.PythonUtil import contains, list2dict, clampScalar
 from direct.directnotify import DirectNotifyGlobal
@@ -401,10 +402,10 @@ class DistributedPetAI(DistributedSmoothNodeAI.DistributedSmoothNodeAI, PetLooke
             self.requiredMoodComponents[component] = value
 
     def __handleMoodGet(self, component):
-        if self.isGenerated():
+        if self.isGenerated() and hasattr(self, 'mood'):
             return self.mood.getComponent(component)
         else:
-            return 0.0
+            return self.requiredMoodComponents.get(component, 0.0)
 
     def __generateDistMoodFuncs(self):
         for compName in PetMood.PetMood.Components:
@@ -488,7 +489,7 @@ class DistributedPetAI(DistributedSmoothNodeAI.DistributedSmoothNodeAI, PetLooke
         self.trickFailLogger = ServerEventBuffer.ServerEventMultiAccumulator(self.air, 'petTricksFailed', self.doId)
         self.feedLogger = ServerEventBuffer.ServerEventAccumulator(self.air, 'petFeedings', self.doId)
         self.scratchLogger = ServerEventBuffer.ServerEventAccumulator(self.air, 'petScratchings', self.doId)
-        self.traits = PetTraits.PetTraits(self.traitSeed, self.safeZone)
+        self.traits = PetTraits.PetTraits(self.traitSeed, self.safeZone, traitValueList=self.traitList)
         if not hasattr(self, '_beingCreatedInDB'):
             for i in range(len(self.traitList)):
                 value = self.traitList[i]
@@ -574,8 +575,6 @@ class DistributedPetAI(DistributedSmoothNodeAI.DistributedSmoothNodeAI, PetLooke
             myOldStackTrace = 'No Trace'
             if hasattr(self, 'doId'):
                 myDoId = self.doId
-            if task:
-                myTaskName = task.name
             if hasattr(self, 'destroyDoStackTrace'):
                 myOldStackTrace = self.destroyDoStackTrace.trace
             simbase.air.writeServerEvent('Pet RequestDelete duplicate', myDoId, 'from task %s' % myTaskName)

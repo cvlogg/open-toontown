@@ -3148,6 +3148,20 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
             from toontown.pets import PetObserve
             PetObserve.send(self.zoneId, PetObserve.getSCObserve(msgId, self.doId))
 
+    def requestAvatarDetails(self, avId, dclassName):
+        # Astron has no CLIENT_GET_AVATAR_DETAILS, so the client asks here.
+        senderId = self.air.getAvatarIdFromSender()
+        if senderId != self.doId:
+            self.air.writeServerEvent('suspicious', senderId, 'requestAvatarDetails for toon %s' % self.doId)
+            return
+        from toontown.ai import AvatarDetailsAI
+        AvatarDetailsAI.getDetails(self.air, avId, dclassName, self.__sendAvatarDetails)
+
+    def __sendAvatarDetails(self, avId, code, blob):
+        if self.isDeleted():
+            return
+        self.sendUpdateToAvatarId(self.doId, 'avatarDetailsResp', [avId, code, blob])
+
     def setHatePets(self, hate):
         self.hatePets = hate
 

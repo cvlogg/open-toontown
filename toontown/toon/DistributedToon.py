@@ -1562,6 +1562,12 @@ class DistributedToon(DistributedPlayer.DistributedPlayer, Toon.Toon, Distribute
     def getRequestID(self):
         return CLIENT_GET_AVATAR_DETAILS
 
+    def avatarDetailsResp(self, avId, returnCode, blob):
+        # The AI's answer to requestAvatarDetails (Astron's stand-in for
+        # CLIENT_GET_AVATAR_DETAILS_RESP).
+        if hasattr(self.cr, 'handleAstronAvatarDetailsResp'):
+            self.cr.handleAstronAvatarDetailsResp(avId, returnCode, blob)
+
     def announceBingo(self):
         self.setChatAbsolute(TTLocalizer.FishBingoBingo, CFSpeech | CFTimeout)
 
@@ -1778,7 +1784,8 @@ class DistributedToon(DistributedPlayer.DistributedPlayer, Toon.Toon, Distribute
                 PetDetail.PetDetail(self.petId, self.__petDetailsLoaded)
 
         def __petDetailsLoaded(self, pet):
-            self.petDNA = pet.style
+            if pet is not None:
+                self.petDNA = pet.style
 
     def trickOrTreatTargetMet(self, beanAmount):
         if self.effect:

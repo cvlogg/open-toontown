@@ -254,6 +254,11 @@ class PetshopGUI(DirectObject):
         def __init__(self, doneEvent):
 
             def showDialog(avatar):
+                if avatar is None:
+                    # Couldn't look the Doodle up; act like "go back".
+                    self.notify.warning("Couldn't load our Doodle's details.")
+                    taskMgr.doMethodLater(0.1, lambda task: messenger.send(doneEvent, [0]), 'returnPetDetailsFailed')
+                    return
                 model = loader.loadModel('phase_4/models/gui/ReturnPet')
                 modelPos = (0, 0, -0.3)
                 modelScale = (0.055, 0.055, 0.055)
@@ -358,7 +363,7 @@ class PetshopGUI(DirectObject):
                     descList.append('\t%s' % trait)
 
                 descList.append(TTLocalizer.PetshopDescCost % cost)
-                self.petDesc.append(string.join(descList, '\n'))
+                self.petDesc.append('\n'.join(descList))
                 self.petCost.append(cost)
 
         def destroy(self):

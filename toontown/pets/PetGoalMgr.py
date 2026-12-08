@@ -112,8 +112,7 @@ class PetGoalMgr(DirectObject.DirectObject):
         for goal in self.goals:
             goalPairs.append((goal.getPriority(), goal))
 
-        goalPairs.sort()
-        goalPairs.reverse()
+        goalPairs.sort(key=lambda pair: pair[0], reverse=True)
         for goalPair in goalPairs:
             string += '\n  %s' % goalPair[1]
 
