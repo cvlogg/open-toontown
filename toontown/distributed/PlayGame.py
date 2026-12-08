@@ -426,11 +426,20 @@ class PlayGame(StateData.StateData):
          'loader': 'safeZoneLoader',
          'how': 'teleportIn',
          'shardId': None}
+        estateMgr = getattr(base.cr, 'estateMgr', None)
+        if estateMgr is None or estateMgr.isDisabled():
+            # The server isn't running estates; go back to the last playground instead of crashing.
+            self.notify.warning('getEstateZoneAndGoHome: no estate manager, cannot go to the estate.')
+            self.doneStatus['failed'] = 1
+            taskMgr.remove('goHomeFailed')
+            taskMgr.add(self.goHomeFailed, 'goHomeFailed')
+            return
+
         self.acceptOnce('setLocalEstateZone', self.goHome)
         if avId > 0:
-            base.cr.estateMgr.getLocalEstateZone(avId)
+            estateMgr.getLocalEstateZone(avId)
         else:
-            base.cr.estateMgr.getLocalEstateZone(base.localAvatar.getDoId())
+            estateMgr.getLocalEstateZone(base.localAvatar.getDoId())
         return
 
     def goHome(self, ownerId, zoneId):
