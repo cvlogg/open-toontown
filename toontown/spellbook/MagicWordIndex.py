@@ -905,7 +905,7 @@ class NearestBuilding(MagicWord):
 
 class AdminMenu(MagicWord):
     aliases = ["admin", "adminpanel", "am"]
-    desc = "Opens or closes the admin menu. F8 does the same."
+    desc = "Opens or closes the admin menu. F6 does the same."
     execLocation = MagicWordConfig.EXEC_LOC_CLIENT
     accessLevel = 'ADMIN'
     administrative = True

@@ -1,7 +1,7 @@
 """
 The in-game admin menu.
 
-Open it with F8 or the ~adminMenu magic word. It is only available to
+Open it with F6 or the ~adminMenu magic word. It is only available to
 avatars at ADMIN access or above; the AI still checks every request a tool
 sends, so the menu itself grants nothing.
 
@@ -20,7 +20,7 @@ from direct.showbase.DirectObject import DirectObject
 from otp.otpbase import OTPGlobals
 from toontown.toonbase import ToontownGlobals
 
-MENU_HOTKEY = 'f8'
+MENU_HOTKEY = 'f6'
 MENU_ACCESS_LEVEL = OTPGlobals.AccessLevelName2Int['ADMIN']
 
 PANEL_COLOR = (0.12, 0.14, 0.2, 0.96)
