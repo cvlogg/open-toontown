@@ -121,6 +121,8 @@ class NameApprovalTool(AdminTool):
     def __handleList(self, pending):
         if self.panel is not None:
             self.__showList(pending)
+            if self.statusLabel and self.statusLabel['text'].startswith('Looking'):
+                self.__setStatus('Rescan done: %d waiting.' % len(pending))
 
     def __handleResult(self, avId, success, message):
         self.__setStatus(message)

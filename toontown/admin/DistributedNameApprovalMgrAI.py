@@ -10,7 +10,9 @@ from direct.distributed.DistributedObjectAI import DistributedObjectAI
 from otp.otpbase import OTPGlobals
 from toontown.admin import NameApprovalGlobals
 
-PENDING_RE = re.compile(r'WishNameState\s*:\s*["\']?PENDING')
+# Astron writes string fields as quoted dc values inside YAML strings, so the
+# line can look like  WishNameState: "\"PENDING\""  or  WishNameState: '"PENDING"'.
+PENDING_RE = re.compile(r'^\s*WishNameState\s*:.*\bPENDING\b', re.MULTILINE)
 
 
 class DistributedNameApprovalMgrAI(DistributedObjectAI):
@@ -191,12 +193,16 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
     def rescanDatabase(self, callback=None):
         """
         Adds Toons the database has as PENDING to the queue, for names typed
-        before the queue file existed. Only works with Astron's YAML database.
+        before the queue file existed. Checks every Toon online on this
+        district, plus every Toon in Astron's YAML database folder.
         """
         folder = config.GetString('name-approval-db-folder', NameApprovalGlobals.DEFAULT_ASTRON_DB_FOLDER)
-        candidates = []
+        queued = NameApprovalGlobals.loadQueue()
+        # Toons online on this district are always checked, so this works
+        # even when the database isn't YAML or lives somewhere else.
+        candidates = [avId for avId, do in list(self.air.doId2do.items())
+                      if hasattr(do, 'b_setName') and hasattr(do, 'getAccessLevel') and avId not in queued]
         if os.path.isdir(folder):
-            queued = NameApprovalGlobals.loadQueue()
             for fileName in os.listdir(folder):
                 base, ext = os.path.splitext(fileName)
                 if ext != '.yaml' or not base.isdigit() or int(base) in queued:
@@ -206,7 +212,7 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
                         text = f.read()
                 except OSError:
                     continue
-                if PENDING_RE.search(text):
+                if PENDING_RE.search(text) and int(base) not in candidates:
                     candidates.append(int(base))
 
         if not candidates:
