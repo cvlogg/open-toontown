@@ -113,6 +113,10 @@ class BattleCalculatorAI:
                 return (0, 0)
         elif atkTrack == PETSOS:
             return self.__calculatePetTrickSuccess(attack)
+        if attack[TOON_TRACK_COL] != NPCSOS and getattr(toon, 'gagCheatMode', 0):
+            # Gag cheat mode: this toon's gags never miss.
+            attack[TOON_ACCBONUS_COL] = 0
+            return (1, 100)
         tgtDef = 0
         numLured = 0
         if atkTrack != HEAL:
@@ -329,6 +333,8 @@ class BattleCalculatorAI:
                 organicBonus = toon.checkGagBonus(TRAP, trapLvl)
                 propBonus = self.__checkPropBonus(TRAP)
                 damage = getAvPropDamage(TRAP, trapLvl, toon.experience.getExp(TRAP), organicBonus, propBonus, self.propAndOrganicBonusStack)
+                if getattr(toon, 'gagCheatMode', 0):
+                    damage = GagCheatDamage
                 if self.itemIsCredit(TRAP, trapLvl):
                     self.traps[suitId] = [
                      trapLvl, attackerId, damage]
@@ -358,6 +364,8 @@ class BattleCalculatorAI:
                 organicBonus = toon.checkGagBonus(TRAP, trapLvl)
                 propBonus = self.__checkPropBonus(TRAP)
                 damage = getAvPropDamage(TRAP, trapLvl, toon.experience.getExp(TRAP), organicBonus, propBonus, self.propAndOrganicBonusStack)
+                if getattr(toon, 'gagCheatMode', 0):
+                    damage = GagCheatDamage
                 if self.itemIsCredit(TRAP, trapLvl):
                     self.traps[suitId] = [
                      trapLvl, attackerId, damage]
@@ -522,6 +530,8 @@ class BattleCalculatorAI:
                     organicBonus = toon.checkGagBonus(attackTrack, attackLevel)
                     propBonus = self.__checkPropBonus(attackTrack)
                     attackDamage = getAvPropDamage(attackTrack, attackLevel, toon.experience.getExp(attackTrack), organicBonus, propBonus, self.propAndOrganicBonusStack)
+                    if attackTrack != HEAL and getattr(toon, 'gagCheatMode', 0):
+                        attackDamage = GagCheatDamage
                 if not self.__combatantDead(targetId, toon=toonTarget):
                     if self.__suitIsLured(targetId) and atkTrack == DROP:
                         self.notify.debug('not setting validTargetAvail, since drop on a lured suit')
