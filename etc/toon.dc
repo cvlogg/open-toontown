@@ -1945,6 +1945,7 @@ dclass DistributedNPCPetclerk : DistributedNPCToonBase {
   petReturned() airecv clsend;
   fishSold() airecv clsend;
   transactionDone() airecv clsend;
+  doHowdy(uint32, uint8, string) broadcast;
 };
 
 dclass DistributedNPCKartClerk : DistributedNPCToonBase {
