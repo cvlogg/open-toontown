@@ -205,7 +205,9 @@ class DistributedNameApprovalMgrAI(DistributedObjectAI):
                    ('Approved' if approve else 'Rejected', wishName, avId))
 
         self.air.dbInterface.updateObject(self.air.dbId, avId, self.__getToonDClass(),
-                                          {'WishNameState': (newState,)},
+                                          # Astron needs the same keys in both, so WishName is
+                                          # written back unchanged; it guards against a retype.
+                                          {'WishNameState': (newState,), 'WishName': (wishName,)},
                                           {'WishNameState': ('PENDING',), 'WishName': (wishName,)},
                                           handleUpdated)
 
