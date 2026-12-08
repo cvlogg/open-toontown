@@ -69,7 +69,9 @@ class EstateLoader(SafeZoneLoader.SafeZoneLoader):
 
     def unload(self):
         self.ignoreAll()
-        base.cr.estateMgr.leaveEstate()
+        estateMgr = getattr(base.cr, 'estateMgr', None)
+        if estateMgr:
+            estateMgr.leaveEstate()
         self.estateOwnerId = None
         self.estateZoneId = None
         if self.place:

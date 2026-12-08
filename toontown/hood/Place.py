@@ -5,6 +5,7 @@ from direct.directnotify.DirectNotifyGlobal import directNotify
 from direct.fsm.StateData import StateData
 from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.PythonUtil import Functor, PriorityCallbacks, SubframeCall, uniqueName
+from direct.task import Task
 from direct.task.TaskManagerGlobal import taskMgr
 
 from otp.avatar.Avatar import teleportNotify
@@ -658,11 +659,20 @@ class Place(StateData, FriendsListManager):
     def getEstateZoneAndGoHome(self, requestStatus):
         self.doneStatus = requestStatus
         avId = requestStatus['avId']
+        estateMgr = getattr(base.cr, 'estateMgr', None)
+        if estateMgr is None or estateMgr.isDisabled():
+            # The server isn't running estates; stay where we are instead of crashing.
+            self.notify.warning('getEstateZoneAndGoHome: no estate manager, cannot go to the estate.')
+            self.doneStatus['failed'] = 1
+            taskMgr.remove('goHomeFailed')
+            taskMgr.add(self.goHomeFailed, 'goHomeFailed')
+            return
+
         self.acceptOnce('setLocalEstateZone', self.goHome)
         if avId > 0:
-            base.cr.estateMgr.getLocalEstateZone(avId)
+            estateMgr.getLocalEstateZone(avId)
         else:
-            base.cr.estateMgr.getLocalEstateZone(base.localAvatar.getDoId())
+            estateMgr.getLocalEstateZone(base.localAvatar.getDoId())
 
         if HouseGlobals.WANT_TELEPORT_TIMEOUT:
             taskMgr.doMethodLater(HouseGlobals.TELEPORT_TIMEOUT, self.goHomeFailed, 'goHomeFailed')
@@ -705,7 +715,7 @@ class Place(StateData, FriendsListManager):
         self.doneStatus['hood'] = base.localAvatar.lastHood
         self.doneStatus['zone'] = base.localAvatar.lastHood
         self.fsm.request('teleportIn', [self.doneStatus])
-        return task.done
+        return Task.done
 
     def notifyUserGoHomeFailed(self):
         self.notify.debug('notifyUserGoHomeFailed')

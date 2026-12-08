@@ -3,6 +3,7 @@ from panda3d.otp import NametagGlobals
 
 from direct.directnotify.DirectNotifyGlobal import directNotify
 from direct.fsm.ClassicFSM import ClassicFSM
+from direct.task import Task
 from direct.fsm.State import State
 from direct.showbase.MessengerGlobal import messenger
 
@@ -217,7 +218,7 @@ class ToonInterior(Place):
         self.doneStatus['avId'] = -1
         self.doneStatus['zoneId'] = self.getZoneId()
         self.fsm.request('teleportIn', [self.doneStatus])
-        return task.done
+        return Task.done
 
     def exitTeleportOut(self):
         Place.exitTeleportOut(self)
