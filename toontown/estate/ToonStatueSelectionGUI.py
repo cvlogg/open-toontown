@@ -1,6 +1,7 @@
 from toontown.estate import PlantingGUI
 from direct.gui.DirectGui import *
 from panda3d.core import *
+from panda3d.otp import NametagGlobals, NametagGroup
 from direct.directnotify import DirectNotifyGlobal
 from toontown.toonbase import ToontownGlobals
 from toontown.toonbase import TTLocalizer
