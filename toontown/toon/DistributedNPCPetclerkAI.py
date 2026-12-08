@@ -5,6 +5,19 @@ from toontown.toonbase import TTLocalizer
 from direct.task import Task
 from toontown.fishing import FishGlobals
 from toontown.pets import PetUtil, PetDNA, PetConstants
+from toontown.toonbase import ToontownGlobals
+import random
+import time
+
+# Easter egg: in The Brrrgh's Pet Shop, saying the SpeedChat "Howdy!" makes
+# one secret clerk (a different one each day) wave and hand over the best
+# possible Doodle.
+HOWDY_SC_ID = 104
+HOWDY_HOOD = ToontownGlobals.TheBrrrgh
+HOWDY_COOLDOWN = 15.0
+HOWDY_GIFT = 0
+HOWDY_MAXED = 1
+HOWDY_FAILED = 2
 
 class DistributedNPCPetclerkAI(DistributedNPCToonBaseAI):
 
@@ -12,6 +25,76 @@ class DistributedNPCPetclerkAI(DistributedNPCToonBaseAI):
         DistributedNPCToonBaseAI.__init__(self, air, npcId)
         self.givesQuests = 0
         self.busy = 0
+
+    def announceGenerate(self):
+        DistributedNPCToonBaseAI.announceGenerate(self)
+        self.howdyTimes = {}
+        if simbase.wantPets and self.isHowdyShop():
+            self.accept('toonSpeedChat-%s' % self.zoneId, self.__handleSpeedChat)
+
+    def isHowdyShop(self):
+        from toontown.hood import ZoneUtil
+        try:
+            return ZoneUtil.getCanonicalHoodId(self.zoneId) == HOWDY_HOOD
+        except Exception:
+            return False
+
+    def getHowdyClerkId(self):
+        """
+        The secret clerk for today: one of the Pet Shop's clerks, picked from
+        the day and the zone so every clerk in the shop agrees on it.
+        """
+        from toontown.hood import ZoneUtil
+        canonicalZoneId = ZoneUtil.getCanonicalZoneId(self.zoneId)
+        clerkIds = sorted(npcId for npcId in NPCToons.zone2NpcDict.get(canonicalZoneId, [])
+                          if NPCToons.NPCToonDict.get(npcId, (None,) * 6)[5] == NPCToons.NPC_PETCLERK)
+        if not clerkIds:
+            return None
+        day = int(time.time() // 86400)
+        return random.Random(day * 1009 + canonicalZoneId).choice(clerkIds)
+
+    def __handleSpeedChat(self, avId, msgId):
+        if msgId != HOWDY_SC_ID or self.getHowdyClerkId() != self.npcId:
+            return
+        av = self.air.doId2do.get(avId)
+        if not av or not hasattr(av, 'getPetId') or not getattr(self.air, 'petMgr', None):
+            return
+        now = globalClock.getRealTime()
+        if now - self.howdyTimes.get(avId, -HOWDY_COOLDOWN) < HOWDY_COOLDOWN:
+            return
+        self.howdyTimes[avId] = now
+        petMgr = self.air.petMgr
+        self.air.writeServerEvent('pet-howdy', avId, '%s|%s' % (self.npcId, av.getPetId()))
+
+        if av.getPetId():
+            petMgr.maxPet(av.getPetId())
+
+            def gotPet(fields):
+                name = fields['setPetName'][0] if fields and 'setPetName' in fields else 'your Doodle'
+                if not self.isDeleted():
+                    self.sendUpdate('doHowdy', [avId, HOWDY_MAXED, name])
+
+            pet = self.air.doId2do.get(av.getPetId())
+            if pet and hasattr(pet, 'getPetName'):
+                self.sendUpdate('doHowdy', [avId, HOWDY_MAXED, pet.getPetName()])
+            else:
+                petMgr.queryPet(av.getPetId(), gotPet)
+            return
+
+        from toontown.hood import ZoneUtil
+        safeZoneId = ZoneUtil.getCanonicalSafeZoneId(self.zoneId)
+        if safeZoneId not in PetConstants.ZoneToCostRange:
+            safeZoneId = HOWDY_HOOD
+        seed = random.randrange(1, 0x7FFFFFFF - 0x100000)
+        petName = PetUtil.getPetInfoFromSeed(seed, safeZoneId)[0]
+
+        def adopted(petId):
+            if self.isDeleted():
+                return
+            self.sendUpdate('doHowdy', [avId, HOWDY_GIFT if petId else HOWDY_FAILED, petName])
+
+        petMgr.createNewPetFromSeed(avId, seed, gender=random.randint(0, 1), safeZoneId=safeZoneId,
+                                    name=petName, extraFields=petMgr.getMaxedFields(), callback=adopted)
 
     def delete(self):
         taskMgr.remove(self.uniqueName('clearMovie'))

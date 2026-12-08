@@ -3126,6 +3126,7 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
 
         def setSC(self, msgId):
             DistributedToonAI.notify.debug('setSC: %s' % msgId)
+            messenger.send('toonSpeedChat-%s' % self.zoneId, [self.doId, msgId])
             from toontown.pets import PetObserve
             PetObserve.send(self.zoneId, PetObserve.getSCObserve(msgId, self.doId))
             if msgId in [21006]:

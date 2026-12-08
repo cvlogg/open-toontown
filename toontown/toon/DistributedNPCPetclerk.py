@@ -25,6 +25,9 @@ class DistributedNPCPetclerk(DistributedNPCToonBase):
 
     def disable(self):
         self.ignoreAll()
+        if getattr(self, 'howdyTrack', None):
+            self.howdyTrack.finish()
+            self.howdyTrack = None
         taskMgr.remove(self.uniqueName('popupPetshopGUI'))
         if self.lerpCameraSeq:
             self.lerpCameraSeq.finish()
@@ -51,6 +54,41 @@ class DistributedNPCPetclerk(DistributedNPCToonBase):
 
     def getCollSphereRadius(self):
         return 4.0
+
+    def doHowdy(self, avId, result, petName):
+        # The Brrrgh Pet Shop easter egg: this is the secret clerk. Wave,
+        # sparkle and say what they did for the Toon who said Howdy!
+        from direct.interval.IntervalGlobal import Sequence, Parallel, Func, Wait, ActorInterval, LerpScaleInterval
+        if result == 0:
+            line = TTLocalizer.PetshopHowdyGift % petName
+        elif result == 1:
+            line = TTLocalizer.PetshopHowdyMaxed % petName
+        else:
+            line = TTLocalizer.PetshopHowdyFailed
+        av = base.cr.doId2do.get(avId)
+        if av:
+            self.headsUp(av)
+        if getattr(self, 'howdyTrack', None):
+            self.howdyTrack.finish()
+        sparkle = Sequence()
+        try:
+            from toontown.battle import BattleParticles
+            BattleParticles.loadParticles()
+            effect = BattleParticles.createParticleEffect(file='poundkey')
+            if effect:
+                effect.setPos(0, 0, self.getHeight() + 0.5)
+                sparkle = Sequence(Func(effect.start, self, self), Wait(2.5), Func(effect.cleanup))
+        except Exception as e:
+            self.notify.warning('No Howdy! sparkles: %s' % e)
+        self.howdyTrack = Parallel(
+            Sequence(ActorInterval(self, 'wave'), ActorInterval(self, 'jump'), Func(self.loop, 'neutral')),
+            Sequence(LerpScaleInterval(self, 0.25, 1.25), LerpScaleInterval(self, 0.25, 1.0)),
+            sparkle,
+            Func(self.setChatAbsolute, line, CFSpeech | CFTimeout),
+            name=self.uniqueName('howdy'))
+        self.howdyTrack.start()
+        if avId == base.localAvatar.doId and result in (0, 1):
+            base.playSfx(loader.loadSfx('phase_4/audio/sfx/MG_pairing_match_bonus_both.ogg'))
 
     def allowedToEnter(self):
         if hasattr(base, 'ttAccess') and base.ttAccess and base.ttAccess.canAccess():
