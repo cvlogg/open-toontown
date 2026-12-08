@@ -93,6 +93,7 @@ from toontown.coghq import DistributedCashbotBossTreasure/AI
 from toontown.building import DistributedTrophyMgr/AI
 from toontown.building import DistributedBuildingLayoutMgr/AI
 from toontown.admin import DistributedAdminFunMgr/AI
+from toontown.admin import DistributedNameApprovalMgr/AI
 from toontown.building import DistributedBuilding/AI
 from toontown.building import DistributedAnimBuilding/AI
 from toontown.building import DistributedToonInterior/AI
@@ -1627,6 +1628,14 @@ dclass DistributedAdminFunMgr : DistributedObject {
   setToonStates(string) required broadcast ram;
   setWorldStates(string) required broadcast ram;
   playToonEffect(uint32, string, string) broadcast;
+};
+
+dclass DistributedNameApprovalMgr : DistributedObject {
+  requestPendingNames() airecv clsend;
+  requestJudgeName(uint32, bool) airecv clsend;
+  requestRescan() airecv clsend;
+  setPendingNames(string);
+  setJudgeResult(uint32, bool, string);
 };
 
 dclass DistributedBuilding : DistributedObject {

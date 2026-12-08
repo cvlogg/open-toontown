@@ -918,6 +918,71 @@ class AdminMenu(MagicWord):
         return "Admin menu opened." if AdminMenuModule.getAdminMenu().isOpen() else "Admin menu closed."
 
 
+def _judgeNameWord(word, invoker, target, approve):
+    mgr = getattr(word.air, 'nameApprovalMgr', None)
+    if not mgr:
+        return "Name approval isn't running on this district."
+    target = target.strip()
+    avId = mgr.findPending(target)
+    if avId is None:
+        return "No name waiting matches {0}. Use ~pendingNames to see them.".format(target)
+
+    def done(success, message):
+        if invoker and not invoker.isDeleted():
+            invoker.d_setSystemMessage(0, message)
+
+    mgr.judgeName(avId, approve, done)
+    return "{0} the name for Toon {1}...".format("Approving" if approve else "Rejecting", avId)
+
+
+class PendingNames(MagicWord):
+    aliases = ["names", "namequeue"]
+    desc = "Lists the names Toons typed that are waiting to be approved."
+    advancedDesc = "Approve or reject one with ~approveName or ~rejectName and the Toon id or the name, or use " \
+                   "the Names tab of the admin menu."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        mgr = getattr(self.air, 'nameApprovalMgr', None)
+        if not mgr:
+            return "Name approval isn't running on this district."
+        pending = mgr.getPendingList()
+        if not pending:
+            return "No names are waiting."
+        lines = ["{0} ({1}, now {2})".format(e['name'], e['avId'], e['oldName'] or '?') for e in pending[:8]]
+        more = " and {0} more".format(len(pending) - 8) if len(pending) > 8 else ""
+        return "{0} waiting{1}: {2}".format(len(pending), more, "; ".join(lines))
+
+
+class ApproveName(MagicWord):
+    aliases = ["approve"]
+    desc = "Approves a name a Toon typed, by Toon id or by the name."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("target", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        return _judgeNameWord(self, invoker, args[0], True)
+
+
+class RejectName(MagicWord):
+    aliases = ["reject"]
+    desc = "Rejects a name a Toon typed, by Toon id or by the name. They can then pick another."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    administrative = True
+    affectRange = [MagicWordConfig.AFFECT_SELF]
+    arguments = [("target", str, True)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        return _judgeNameWord(self, invoker, args[0], False)
+
+
 class NudgeBuilding(MagicWord):
     aliases = ["nudgebldg"]
     desc = "Moves the building, prop or NPC spot closest to you by an offset."
