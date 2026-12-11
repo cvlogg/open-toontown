@@ -304,6 +304,14 @@ class ToonAvatarPanel(AvatarPanelBase.AvatarPanelBase):
             self.healthText.show()
             self.laffMeter.show()
 
+        if getattr(avatar, 'isWanderToon', False):
+            # Wandering NPC Toons aren't players: only the details and close buttons make sense.
+            for name in ('friendButton', 'goToButton', 'whisperButton', 'secretsButton', 'ignoreButton',
+                         'reportButton', 'petButton', 'groupButton', 'boardingInfoButton'):
+                button = getattr(self, name, None)
+                if button:
+                    button['state'] = DGG.DISABLED
+
         menuX = -0.05
         menuScale = 0.064
 

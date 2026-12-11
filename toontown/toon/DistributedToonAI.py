@@ -156,6 +156,7 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
         self.ghostMode = 0
         self.immortalMode = 0
         self.instantKillMode = 0
+        self.gagCheatMode = simbase.config.GetBool('gag-cheat-mode', False)
         self.numPies = 0
         self.pieType = 0
         self._isGM = False
@@ -2379,6 +2380,9 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
     def setInstantKillMode(self, flag):
         self.instantKillMode = flag
 
+    def setGagCheatMode(self, flag):
+        self.gagCheatMode = flag
+
     def b_setSpeedChatStyleIndex(self, index):
         self.setSpeedChatStyleIndex(index)
         self.d_setSpeedChatStyleIndex(index)
@@ -3812,6 +3816,20 @@ class DistributedToonAI(DistributedPlayerAI.DistributedPlayerAI, DistributedSmoo
 
     def getNametagStyle(self):
         return self.nametagStyle
+
+    # ~picture: name of an image every client shows in place of this toon's body ('' = normal toon).
+    def b_setPicture(self, name):
+        self.d_setPicture(name)
+        self.setPicture(name)
+
+    def d_setPicture(self, name):
+        self.sendUpdate('setPicture', [name])
+
+    def setPicture(self, name):
+        self.userPicture = name
+
+    def getPicture(self):
+        return getattr(self, 'userPicture', '')
 
     def logMessage(self, message):
         avId = self.air.getAvatarIdFromSender()

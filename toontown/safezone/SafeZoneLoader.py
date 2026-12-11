@@ -2,6 +2,8 @@ from panda3d.core import *
 from toontown.toonbase.ToonBaseGlobal import *
 from toontown.distributed.ToontownMsgTypes import *
 from toontown.hood import ZoneUtil
+from toontown.building import BuildingLayoutGlobals
+from toontown.building.BuildingLayoutView import BuildingLayoutView
 from direct.directnotify import DirectNotifyGlobal
 from toontown.hood import Place
 from direct.showbase import DirectObject
@@ -16,6 +18,10 @@ from toontown.tutorial import TutorialForceAcknowledge
 from toontown.toonbase.ToontownGlobals import *
 from toontown.building import ToonInterior
 from toontown.hood import QuietZoneState
+
+# Toon playgrounds where Cogs can patrol and Toons can battle them.
+PLAYGROUND_BATTLE_HOODS = (ToontownCentral, DonaldsDock, MinniesMelodyland, DaisyGardens, TheBrrrgh,
+                           DonaldsDreamland, OutdoorZone)
 
 class SafeZoneLoader(StateData.StateData):
     notify = DirectNotifyGlobal.directNotify.newCategory('SafeZoneLoader')
@@ -40,10 +46,48 @@ class SafeZoneLoader(StateData.StateData):
         self.activityMusic = base.loader.loadMusic(self.activityMusicFile)
         self.createSafeZone(self.dnaFile)
         self.parentFSMState.addChild(self.fsm)
+        self.loadBattle()
+
+    # Cogs can patrol Toon playgrounds (PlaygroundSuitManagerAI), so those
+    # playgrounds load the same battle pieces streets do.
+
+    def wantsBattles(self):
+        return getattr(self.hood, 'id', None) in PLAYGROUND_BATTLE_HOODS
+
+    def loadBattle(self):
+        self.townBattle = None
+        if not self.wantsBattles():
+            return
+        from toontown.toon import Toon
+        from toontown.town import TownBattle
+        Toon.loadBattleAnims()
+        self.battleMusic = base.loader.loadMusic('phase_3.5/audio/bgm/encntr_general_bg.ogg')
+        self.townBattle = TownBattle.TownBattle('town-battle-done')
+        self.townBattle.load()
+
+    def unloadBattle(self):
+        if getattr(self, 'townBattle', None) is None:
+            return
+        from toontown.toon import Toon
+        from toontown.battle import BattleParticles
+        from toontown.battle.BattleProps import globalPropPool
+        from toontown.battle.BattleSounds import globalBattleSoundCache
+        Toon.unloadBattleAnims()
+        globalPropPool.unloadProps()
+        globalBattleSoundCache.clear()
+        BattleParticles.unloadParticles()
+        self.townBattle.unload()
+        self.townBattle.cleanup()
+        self.townBattle = None
+        del self.battleMusic
 
     def unload(self):
+        self.unloadBattle()
         self.parentFSMState.removeChild(self.fsm)
         del self.parentFSMState
+        if getattr(self, 'buildingLayoutView', None):
+            self.buildingLayoutView.destroy()
+            self.buildingLayoutView = None
         self.geom.removeNode()
         del self.geom
         del self.fsm
@@ -87,6 +131,11 @@ class SafeZoneLoader(StateData.StateData):
             np.setTag('transformIndex', repr(i))
             self.holidayPropTransforms[i] = np.getNetTransform()
 
+        # Index buildings and apply moved positions before flattening, so they keep their own transforms.
+        self.buildingLayoutView = None
+        layoutZoneId = BuildingLayoutGlobals.getLayoutZoneId(self.hood.id)
+        if layoutZoneId is not None:
+            self.buildingLayoutView = BuildingLayoutView(layoutZoneId, self.geom, preserveTransforms=True)
         self.geom.flattenMedium()
         gsg = base.win.getGsg()
         if gsg:

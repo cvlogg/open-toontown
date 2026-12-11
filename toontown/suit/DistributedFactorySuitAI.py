@@ -61,6 +61,10 @@ class DistributedFactorySuitAI(DistributedSuitBaseAI.DistributedSuitBaseAI):
             self.notify.debug(str(self.getDoId()) + str(self.zoneId) + ': request battle with toon: %d' % toonId)
         self.confrontPos = Point3(x, y, z)
         self.confrontHpr = Vec3(h, p, r)
+        if getattr(self, 'adminDying', False):
+            # Being destroyed from the admin menu; it is about to leave the level.
+            self.d_denyBattle(toonId)
+            return
         if self.sp.requestBattle(self, toonId):
             if self.notify.getDebug():
                 self.notify.debug('Suit %d requesting battle in zone %d with toon %d' % (self.getDoId(), self.zoneId, toonId))

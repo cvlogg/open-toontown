@@ -837,11 +837,11 @@ class LocalAvatar(DistributedAvatar.DistributedAvatar, DistributedSmoothNode.Dis
 
     def lerpCameraFov(self, fov, time):
         taskMgr.remove('cam-fov-lerp-play')
-        oldFov = base.camLens.getHfov()
+        oldFov = base.getCamFov()
         if abs(fov - oldFov) > 0.1:
 
             def setCamFov(fov):
-                base.camLens.setFov(fov)
+                base.setCamFov(fov)
 
             self.camLerpInterval = LerpFunctionInterval(setCamFov, fromData=oldFov, toData=fov, duration=time, name='cam-fov-lerp')
             self.camLerpInterval.start()
@@ -849,7 +849,7 @@ class LocalAvatar(DistributedAvatar.DistributedAvatar, DistributedSmoothNode.Dis
     def setCameraFov(self, fov):
         self.fov = fov
         if not (self.isPageDown or self.isPageUp):
-            base.camLens.setFov(self.fov)
+            base.setCamFov(self.fov)
 
     def gotoNode(self, node, eyeHeight = 3):
         possiblePoints = (Point3(3, 6, 0),

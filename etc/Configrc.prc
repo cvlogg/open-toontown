@@ -12,7 +12,6 @@ aux-display tinydisplay
 depth-bits 24
 audio-sfx-active #t
 audio-music-active #t
-aspect-ratio 1.333333
 
 # Models/Resources
 model-path resources
@@ -101,3 +100,14 @@ server-data-folder data
 # TEMPORARY
 skip-friend-quest true
 skip-phone-quest true
+
+# Wandering NPC Toons (AI): random Toons that walk around playgrounds and streets.
+# Admins can also change these in game with ~npcToons or the admin menu's Fun tab.
+want-wander-toons #t
+wander-toons-per-playground 8
+wander-toons-per-street 6
+
+# Playground Cogs (AI): Cogs that patrol the Toon playgrounds; walk into one to battle it there.
+# Admins can also change these in game with ~playgroundCogs or the admin menu's Fun tab (Cogs).
+want-playground-cogs #t
+playground-cogs-per-playground 4
