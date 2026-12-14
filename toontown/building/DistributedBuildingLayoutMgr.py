@@ -124,9 +124,32 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
             return views[-1]
         # Not on a street, playground or HQ area: a facility room, boss room or interior.
         try:
-            return BuildingLayoutView.findModelViewAt(localAvatar.getPos(render))
+            view = BuildingLayoutView.findModelViewAt(localAvatar.getPos(render))
         except Exception:
+            import traceback
+            self.__warnOnce(zoneId, 'Could not find the room the toon is in:\n%s' % traceback.format_exc())
             return None
+        if view is None:
+            self.__warnOnce(zoneId, 'No movable place loaded in zone %s (%d layout views loaded, %d of them '
+                                    'model places).' % (zoneId, len(BuildingLayoutView.getActiveViews()),
+                                                        len(BuildingLayoutView.getModelViews())))
+        return view
+
+    def __warnOnce(self, zoneId, text):
+        # getCurrentView runs every frame while the mover is open; say each problem once per zone.
+        if getattr(self, 'lastWarnedZone', None) != zoneId:
+            self.lastWarnedZone = zoneId
+            self.notify.warning(text)
+
+    def getViewProblem(self):
+        """A short reason, for the mover to show, why the place the toon is in can't be edited."""
+        try:
+            zoneId = localAvatar.zoneId
+        except NameError:
+            return ''
+        error = BuildingLayoutView.lastError
+        return 'Zone %s, %d rooms loaded.%s' % (zoneId, len(BuildingLayoutView.getModelViews()),
+                                                 ' Last error: %s' % error if error else '')
 
     # Interiors and boss rooms
 

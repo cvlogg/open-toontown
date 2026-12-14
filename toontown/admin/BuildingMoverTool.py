@@ -182,6 +182,10 @@ class BuildingMoverTool(AdminTool):
             return
         if self.view is None:
             self.selectedLabel['text'] = "Objects can't be moved here."
+            mgr = getattr(base.cr, 'buildingLayoutMgr', None)
+            if mgr and not self.statusLabel['text']:
+                # Details to send along if this place should be movable.
+                self.statusLabel['text'] = mgr.getViewProblem()
         elif self.selectedKey is None:
             self.selectedLabel['text'] = 'Nothing selected.'
         elif CharacterRoutes.getRoute(self.view.layoutZoneId, self.selectedKey) is self.source:
