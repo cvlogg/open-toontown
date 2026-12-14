@@ -333,7 +333,7 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
                             ta[TOON_HPBONUS_COL] = random.randint(0, 10000)
                 elif track == SOS or track == NPCSOS or track == PETSOS:
                     target = ta[TOON_TGT_COL]
-                elif track == HEAL:
+                elif track == HEAL and not toonUpHitsCogs(track):
                     if self.activeToons.count(ta[TOON_TGT_COL]) != 0:
                         target = self.activeToons.index(ta[TOON_TGT_COL])
                     else:
@@ -743,7 +743,7 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
                 ta = self.toonAttacks[toon]
                 track = ta[TOON_TRACK_COL]
                 level = ta[TOON_LVL_COL]
-                if ta[TOON_TGT_COL] == toonId or track == HEAL and attackAffectsGroup(track, level) and len(self.activeToons) <= 2:
+                if ta[TOON_TGT_COL] == toonId and not toonUpHitsCogs(track) or track == HEAL and not toonUpHitsCogs(track) and attackAffectsGroup(track, level) and len(self.activeToons) <= 2:
                     healerId = ta[TOON_ID_COL]
                     self.notify.debug('resetting toon: %ds attack' % healerId)
                     self.toonAttacks[toon] = getToonAttack(toon, track=UN_ATTACK)
@@ -1074,7 +1074,7 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
                 self.notify.warning('requestAttack() - toon has no item track:                     %d level: %d' % (track, level))
                 self.toonAttacks[toonId] = getToonAttack(toonId)
                 return
-            if track == HEAL:
+            if track == HEAL and not toonUpHitsCogs(track):
                 if self.runningToons.count(av) == 1 or attackAffectsGroup(track, level) and len(self.activeToons) < 2:
                     self.toonAttacks[toonId] = getToonAttack(toonId, track=UN_ATTACK)
                     validResponse = 0
@@ -1383,7 +1383,7 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
                                 toon.inventory.NPCMaxOutInv(npc_level)
                                 toon.d_setInventory(toon.inventory.makeNetString())
 
-                    elif track == HEAL:
+                    elif track == HEAL and not toonUpHitsCogs(track, attack[TOON_TRACK_COL]):
                         if levelAffectsGroup(HEAL, level):
                             for i in range(len(self.activeToons)):
                                 at = self.activeToons[i]

@@ -271,7 +271,7 @@ class TownBattle(StateData.StateData):
                 elif tracks[i] == BattleBase.SOS or tracks[i] == BattleBase.NPCSOS or tracks[i] == BattleBase.PETSOS:
                     numTargets = 0
                     target = -2
-                elif tracks[i] == HEAL_TRACK:
+                elif tracks[i] == HEAL_TRACK and not toonUpHitsCogs(tracks[i]):
                     numTargets = self.numToons
                     if self.__isGroupHeal(levels[i]):
                         target = -2
@@ -346,7 +346,7 @@ class TownBattle(StateData.StateData):
             self.track = doneStatus['track']
             self.level = doneStatus['level']
             self.toonPanels[self.localNum].setValues(self.localNum, self.track, self.level)
-            if self.track == HEAL_TRACK:
+            if self.track == HEAL_TRACK and not toonUpHitsCogs(self.track):
                 if self.__isGroupHeal(self.level):
                     response = {}
                     response['mode'] = 'Attack'
@@ -419,7 +419,10 @@ class TownBattle(StateData.StateData):
             canTrap = 0
         else:
             canLure = 1
-        if self.numToons == 1:
+        if toonUpHitsCogs(HEAL_TRACK):
+            # Toon-Up is aimed at the Cogs, so it works even when fighting alone.
+            canHeal = 1 if self.numCogs > 0 else 0
+        elif self.numToons == 1:
             canHeal = 0
         else:
             canHeal = 1
@@ -505,7 +508,7 @@ class TownBattle(StateData.StateData):
     def __handleAttackWaitBack(self, doneStatus):
         mode = doneStatus['mode']
         if mode == 'Back':
-            if self.track == HEAL_TRACK:
+            if self.track == HEAL_TRACK and not toonUpHitsCogs(self.track):
                 self.fsm.request('Attack')
             elif self.track == BattleBase.NO_ATTACK:
                 self.fsm.request('Attack')

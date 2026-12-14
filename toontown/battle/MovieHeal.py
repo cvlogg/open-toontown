@@ -9,7 +9,7 @@ from . import MovieUtil
 from . import BattleParticles
 from . import HealJokes
 from toontown.toonbase import TTLocalizer
-from toontown.toonbase.ToontownBattleGlobals import AvPropDamage
+from toontown.toonbase.ToontownBattleGlobals import AvPropDamage, toonUpHitsCogs
 from toontown.toon import NPCToons
 from . import MovieNPCSOS
 from toontown.effects import Splash
@@ -18,23 +18,112 @@ notify = DirectNotifyGlobal.directNotify.newCategory('MovieHeal')
 soundFiles = ('AA_heal_tickle.ogg', 'AA_heal_telljoke.ogg', 'AA_heal_smooch.ogg', 'AA_heal_happydance.ogg', 'AA_heal_pixiedust.ogg', 'AA_heal_juggle.ogg', 'AA_heal_High_Dive.ogg')
 healPos = Point3(0, 0, 0)
 healHpr = Vec3(180.0, 0, 0)
+# Toon-Up on Cogs: stand a little closer to the toons (so a lured Cog still
+# has room) and face the Cogs instead of the other toons.
+cogHealPos = Point3(0, -1.5, 0)
+cogHealHpr = Vec3(0, 0, 0)
 runHealTime = 1.0
+
+
+def __hitsCogs(heal):
+    # True when this Toon-Up is aimed at the Cogs (its targets are suits).
+    targets = heal.get('target')
+    if isinstance(targets, dict):
+        targets = [targets]
+    if not targets:
+        return False
+    return 'suit' in targets[0]
+
+
+def __targetAv(target):
+    if 'suit' in target:
+        return target['suit']
+    return target['toon']
+
+
+def __cogReaction(heal, target, ineffective):
+    # The Cog side of a Toon-Up aimed at the Cogs: show the damage and flinch,
+    # or show a miss. Returns (react interval, death interval or None); the
+    # death plays after the toon is back in place.
+    suit = target['suit']
+    hp = target['hp']
+    battle = heal['battle']
+    toon = heal['toon']
+    if ineffective or hp <= 0:
+        return (Func(MovieUtil.indicateMissed, suit, 1.0), None)
+    react = Sequence(Func(suit.showHpText, -hp, openEnded=0), Func(suit.updateHealthBar, hp), ActorInterval(suit, 'squirt-small-react'), Func(suit.loop, 'neutral'))
+    death = None
+    if target.get('revived'):
+        death = MovieUtil.createSuitReviveTrack(suit, toon, battle)
+    elif target.get('died'):
+        death = MovieUtil.createSuitDeathTrack(suit, toon, battle)
+    return (react, death)
+
+
+def __targetsTrack(heal, targets, delay, hasInteractivePropHealBonus, deaths):
+    # What happens to every target of a group Toon-Up after delay seconds.
+    ineffective = heal['sidestep']
+    track = Sequence(Wait(delay))
+    if __hitsCogs(heal):
+        reacts = Parallel()
+        for target in targets:
+            react, death = __cogReaction(heal, target, ineffective)
+            reacts.append(react)
+            if death:
+                deaths.append(death)
+
+        track.append(reacts)
+    else:
+        for target in targets:
+            track.append(Func(__healToon, target['toon'], target['hp'], ineffective, hasInteractivePropHealBonus))
+
+    return track
+
+
+def __singleTargetReact(heal, hasInteractivePropHealBonus, toonReactAnim, toonReactStart, deaths):
+    # What happens to the target of a one-target Toon-Up when it lands.
+    target = heal['target']
+    ineffective = heal['sidestep']
+    if 'suit' in target:
+        react, death = __cogReaction(heal, target, ineffective)
+        if death:
+            deaths.append(death)
+        return react
+    av = target['toon']
+    track = Sequence(Func(__healToon, av, target['hp'], ineffective, hasInteractivePropHealBonus))
+    if toonReactAnim:
+        track.append(ActorInterval(av, toonReactAnim, startTime=toonReactStart))
+    return track
 
 def doHeals(heals, hasInteractivePropHealBonus):
     if len(heals) == 0:
         return (None, None)
     track = Sequence()
+    hitsCogs = 0
     for h in heals:
         ival = __doHealLevel(h, hasInteractivePropHealBonus)
         if ival:
             track.append(ival)
+        if __hitsCogs(h):
+            hitsCogs = 1
 
     camDuration = track.getDuration()
-    camTrack = MovieCamera.chooseHealShot(heals, camDuration)
+    if hitsCogs:
+        camTrack = Sequence(MovieCamera.allGroupLowShot(None, camDuration))
+    else:
+        camTrack = MovieCamera.chooseHealShot(heals, camDuration)
     return (track, camTrack)
 
 
 def __doHealLevel(heal, hasInteractivePropHealBonus):
+    heal['deaths'] = []
+    ival = __doHealLevelIval(heal, hasInteractivePropHealBonus)
+    if ival and heal['deaths']:
+        ival = Sequence(ival, Parallel(*heal['deaths']))
+    return ival
+
+
+def __doHealLevelIval(heal, hasInteractivePropHealBonus):
     level = heal['level']
     if level == 0:
         return __healTickle(heal, hasInteractivePropHealBonus)
@@ -58,13 +147,15 @@ def __runToHealSpot(heal):
     battle = heal['battle']
     level = heal['level']
     origPos, origHpr = battle.getActorPosHpr(toon)
+    hitsCogs = __hitsCogs(heal)
+    spot = cogHealPos if hitsCogs else healPos
     runAnimI = ActorInterval(toon, 'run', duration=runHealTime)
-    a = Func(toon.headsUp, battle, healPos)
-    b = Parallel(runAnimI, LerpPosInterval(toon, runHealTime, healPos, other=battle))
+    a = Func(toon.headsUp, battle, spot)
+    b = Parallel(runAnimI, LerpPosInterval(toon, runHealTime, spot, other=battle))
     if levelAffectsGroup(HEAL, level):
-        c = Func(toon.setHpr, battle, healHpr)
+        c = Func(toon.setHpr, battle, cogHealHpr if hitsCogs else healHpr)
     else:
-        target = heal['target']['toon']
+        target = __targetAv(heal['target'])
         targetPos = target.getPos(battle)
         c = Func(toon.headsUp, battle, targetPos)
     return Sequence(a, b, c)
@@ -125,7 +216,7 @@ def __getSoundTrack(level, delay, duration = None, node = None):
 
 def __healTickle(heal, hasInteractivePropHealBonus):
     toon = heal['toon']
-    target = heal['target']['toon']
+    target = __targetAv(heal['target'])
     hp = heal['target']['hp']
     ineffective = heal['sidestep']
     level = heal['level']
@@ -142,7 +233,9 @@ def __healTickle(heal, hasInteractivePropHealBonus):
         horizDistance = Vec3(hand.getPos(render) - target.getPos(render))
         horizDistance.setZ(0)
         distance = horizDistance.length()
-        if target.style.torso[0] == 's':
+        if not hasattr(target, 'style') or not hasattr(target.style, 'torso'):
+            distance -= 1.0
+        elif target.style.torso[0] == 's':
             distance -= 0.5
         else:
             distance -= 0.3
@@ -156,7 +249,7 @@ def __healTickle(heal, hasInteractivePropHealBonus):
     dFeatherScaleDown = 0.5
     featherTrack = Parallel(MovieUtil.getActorIntervals(feathers, 'feather'), Sequence(Wait(tFeatherScaleUp), Func(MovieUtil.showProps, feathers, hands), Func(scaleFeathers, feathers), MovieUtil.getScaleIntervals(feathers, dFeatherScaleUp, MovieUtil.PNT3_NEARZERO, feathers[0].getScale)), Sequence(Wait(toon.getDuration('tickle') - dFeatherScaleDown), MovieUtil.getScaleIntervals(feathers, dFeatherScaleDown, None, MovieUtil.PNT3_NEARZERO)))
     tHeal = 3.0
-    mtrack = Parallel(featherTrack, ActorInterval(toon, 'tickle'), __getSoundTrack(level, 1, node=toon), Sequence(Wait(tHeal), Func(__healToon, target, hp, ineffective, hasInteractivePropHealBonus), ActorInterval(target, 'cringe', startTime=20.0 / target.getFrameRate('cringe'))))
+    mtrack = Parallel(featherTrack, ActorInterval(toon, 'tickle'), __getSoundTrack(level, 1, node=toon), Sequence(Wait(tHeal), __singleTargetReact(heal, hasInteractivePropHealBonus, 'cringe', 20.0 / target.getFrameRate('cringe') if 'toon' in heal['target'] else 0, heal['deaths'])))
     track.append(mtrack)
     track.append(Func(MovieUtil.removeProps, feathers))
     track.append(__returnToBase(heal))
@@ -202,16 +295,10 @@ def __healJoke(heal, hasInteractivePropHealBonus):
     joke = HealJokes.toonHealJokes[jokeIndex]
     tracks.append(Sequence(Wait(tSpeakSetup), Func(toon.setChatAbsolute, joke[0], CFSpeech | CFTimeout)))
     tracks.append(Sequence(Wait(tSpeakPunchline), Func(toon.setChatAbsolute, joke[1], CFSpeech | CFTimeout)))
-    reactTrack = Sequence(Wait(tTargetReact))
-    for target in targets:
-        targetToon = target['toon']
-        hp = target['hp']
-        reactTrack.append(Func(__healToon, targetToon, hp, ineffective, hasInteractivePropHealBonus))
-
+    reactTrack = __targetsTrack(heal, targets, tTargetReact, hasInteractivePropHealBonus, heal['deaths'])
     reactTrack.append(Wait(dTargetLaugh))
     for target in targets:
-        targetToon = target['toon']
-        reactTrack.append(Func(targetToon.clearChat))
+        reactTrack.append(Func(__targetAv(target).clearChat))
 
     tracks.append(reactTrack)
     if npcId != 0:
@@ -224,7 +311,7 @@ def __healJoke(heal, hasInteractivePropHealBonus):
 
 def __healSmooch(heal, hasInteractivePropHealBonus):
     toon = heal['toon']
-    target = heal['target']['toon']
+    target = __targetAv(heal['target'])
     level = heal['level']
     hp = heal['target']['hp']
     ineffective = heal['sidestep']
@@ -249,7 +336,7 @@ def __healSmooch(heal, hasInteractivePropHealBonus):
 
     lipsTrack = Sequence(Wait(tLips), Func(MovieUtil.showProp, lips, render, getLipPos), Func(lips.setBillboardPointWorld), LerpScaleInterval(lips, dScale, Point3(3, 3, 3), startScale=MovieUtil.PNT3_NEARZERO), Wait(tThrow - tLips - dScale), LerpPosInterval(lips, dThrow, Point3(target.getPos() + Point3(0, 0, target.getHeight()))), Func(MovieUtil.removeProp, lips))
     delay = tThrow + dThrow
-    mtrack = Parallel(lipstickTrack, lipsTrack, __getSoundTrack(level, 2, node=toon), Sequence(ActorInterval(toon, 'smooch'), *__returnToBase(heal)), Sequence(Wait(delay), ActorInterval(target, 'conked')), Sequence(Wait(delay), Func(__healToon, target, hp, ineffective, hasInteractivePropHealBonus)))
+    mtrack = Parallel(lipstickTrack, lipsTrack, __getSoundTrack(level, 2, node=toon), Sequence(ActorInterval(toon, 'smooch'), *__returnToBase(heal)), Sequence(Wait(delay), __singleTargetReact(heal, hasInteractivePropHealBonus, 'conked', 0, heal['deaths'])))
     track.append(mtrack)
     track.append(Func(target.clearChat))
     return track
@@ -272,17 +359,7 @@ def __healDance(heal, hasInteractivePropHealBonus):
     else:
         track = Sequence(__runToHealSpot(heal))
     delay = 3.0
-    first = 1
-    targetTrack = Sequence()
-    for target in targets:
-        targetToon = target['toon']
-        hp = target['hp']
-        reactIval = Func(__healToon, targetToon, hp, ineffective, hasInteractivePropHealBonus)
-        if first:
-            targetTrack.append(Wait(delay))
-            first = 0
-        targetTrack.append(reactIval)
-
+    targetTrack = __targetsTrack(heal, targets, delay, hasInteractivePropHealBonus, heal['deaths'])
     hat = globalPropPool.getProp('hat')
     hat2 = MovieUtil.copyProp(hat)
     hats = [hat, hat2]
@@ -302,15 +379,14 @@ def __healDance(heal, hasInteractivePropHealBonus):
     else:
         track.append(__returnToBase(heal))
     for target in targets:
-        targetToon = target['toon']
-        track.append(Func(targetToon.clearChat))
+        track.append(Func(__targetAv(target).clearChat))
 
     return track
 
 
 def __healSprinkle(heal, hasInteractivePropHealBonus):
     toon = heal['toon']
-    target = heal['target']['toon']
+    target = __targetAv(heal['target'])
     hp = heal['target']['hp']
     ineffective = heal['sidestep']
     level = heal['level']
@@ -331,7 +407,7 @@ def __healSprinkle(heal, hasInteractivePropHealBonus):
         toon.headsUp(render, targetPoint)
 
     delay = 2.5
-    mtrack = Parallel(__getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, toon, 0]), __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]), __getPartTrack(explodeEffect, 2.7, 1.0, [explodeEffect, toon, 0]), __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]), __getPartTrack(wallEffect, 4.05, 1.2, [wallEffect, toon, 0]), __getSoundTrack(level, 2, duration=4.1, node=toon), Sequence(Func(face90), ActorInterval(toon, 'sprinkle-dust')), Sequence(Wait(delay), Func(__healToon, target, hp, ineffective, hasInteractivePropHealBonus)))
+    mtrack = Parallel(__getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, toon, 0]), __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]), __getPartTrack(explodeEffect, 2.7, 1.0, [explodeEffect, toon, 0]), __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]), __getPartTrack(wallEffect, 4.05, 1.2, [wallEffect, toon, 0]), __getSoundTrack(level, 2, duration=4.1, node=toon), Sequence(Func(face90), ActorInterval(toon, 'sprinkle-dust')), Sequence(Wait(delay), __singleTargetReact(heal, hasInteractivePropHealBonus, None, 0, heal['deaths'])))
     track.append(mtrack)
     track.append(__returnToBase(heal))
     track.append(Func(target.clearChat))
@@ -355,16 +431,7 @@ def __healJuggle(heal, hasInteractivePropHealBonus):
     else:
         track = Sequence(__runToHealSpot(heal))
     delay = 4.0
-    first = 1
-    targetTrack = Sequence()
-    for target in targets:
-        targetToon = target['toon']
-        hp = target['hp']
-        reactIval = Func(__healToon, targetToon, hp, ineffective, hasInteractivePropHealBonus)
-        if first == 1:
-            targetTrack.append(Wait(delay))
-            first = 0
-        targetTrack.append(reactIval)
+    targetTrack = __targetsTrack(heal, targets, delay, hasInteractivePropHealBonus, heal['deaths'])
 
     cube = globalPropPool.getProp('cubes')
     cube2 = MovieUtil.copyProp(cube)
@@ -378,8 +445,7 @@ def __healJuggle(heal, hasInteractivePropHealBonus):
     else:
         track.append(__returnToBase(heal))
     for target in targets:
-        targetToon = target['toon']
-        track.append(Func(targetToon.clearChat))
+        track.append(Func(__targetAv(target).clearChat))
 
     return track
 
@@ -403,16 +469,7 @@ def __healDive(heal, hasInteractivePropHealBonus):
     else:
         track = Sequence(__runToHealSpot(heal))
     delay = 7.0
-    first = 1
-    targetTrack = Sequence()
-    for target in targets:
-        targetToon = target['toon']
-        hp = target['hp']
-        reactIval = Func(__healToon, targetToon, hp, ineffective, hasInteractivePropHealBonus)
-        if first == 1:
-            targetTrack.append(Wait(delay))
-            first = 0
-        targetTrack.append(reactIval)
+    targetTrack = __targetsTrack(heal, targets, delay, hasInteractivePropHealBonus, heal['deaths'])
 
     thisBattle = heal['battle']
     toonsInBattle = thisBattle.toons
@@ -463,8 +520,7 @@ def __healDive(heal, hasInteractivePropHealBonus):
     else:
         track.append(__returnToBase(heal))
     for target in targets:
-        targetToon = target['toon']
-        track.append(Func(targetToon.clearChat))
+        track.append(Func(__targetAv(target).clearChat))
 
     return track
 

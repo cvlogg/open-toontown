@@ -111,3 +111,7 @@ wander-toons-per-street 6
 # Admins can also change these in game with ~playgroundCogs or the admin menu's Fun tab (Cogs).
 want-playground-cogs #t
 playground-cogs-per-playground 4
+
+# Toon-Up on Cogs (client and AI): Toon-Up gags target Cogs and do damage equal to
+# their Toon-Up amount instead of healing toons. Set #f for the original heals.
+toonup-damages-cogs #t
