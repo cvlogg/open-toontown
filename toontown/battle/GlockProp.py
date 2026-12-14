@@ -158,3 +158,106 @@ def makeHitSpark():
     root.setDepthWrite(False)
     root.setBillboardPointEye()
     return root
+
+
+# --- Gag icon -------------------------------------------------------------
+# The gag icons all come from one model, phase_3.5/models/gui/inventory_icons.
+# Every screen that shows gag icons (inventory, battle menu, quests, rewards,
+# gag trees, toon details...) loads its own copy of that model, and Panda's
+# loader hands out copies of one cached original. Swapping the Squirt Gun
+# icon inside that cached original changes it everywhere at once.
+
+ICON_MODEL = 'phase_3.5/models/gui/inventory_icons'
+ICON_NODE = 'inventory_water_gun'
+ICON_MARKER = 'glock-icon'
+_iconModelRef = []
+
+# Flat icon shapes in a box roughly 2.0 wide by 1.5 tall, barrel pointing right:
+# (left, right, bottom, top, roll in degrees, color)
+_ICON_OUTLINE = (0.78, 0.8, 0.86, 1.0)
+_ICON_SHAPES = (
+    (-0.78, -0.22, -0.75, 0.05, -18, GLOCK_BLACK),     # grip
+    (-0.72, -0.28, -0.7, -0.05, -18, GLOCK_SLIDE),     # grip panel
+    (-0.95, 0.95, 0.05, 0.42, 0, GLOCK_SLIDE),         # slide
+    (-0.85, 0.85, -0.15, 0.08, 0, GLOCK_BLACK),        # frame
+    (-0.2, 0.25, -0.5, -0.4, 0, GLOCK_BLACK),          # trigger guard bottom
+    (0.17, 0.27, -0.5, -0.12, 0, GLOCK_BLACK),         # trigger guard front
+    (-0.1, -0.02, -0.4, -0.12, 10, GLOCK_METAL),       # trigger
+    (0.3, 0.62, 0.17, 0.3, 0, GLOCK_METAL),            # ejection port
+    (0.95, 1.02, 0.16, 0.3, 0, GLOCK_METAL),           # barrel crown
+    (0.78, 0.86, 0.42, 0.5, 0, GLOCK_BLACK),           # front sight
+    (-0.9, -0.74, 0.42, 0.5, 0, GLOCK_BLACK),          # rear sight
+)
+_ICON_SERRATIONS = 5
+
+
+def _iconCard(parent, l, r, b, t, roll, color):
+    cm = CardMaker('glock-icon-part')
+    cx, cz = (l + r) / 2.0, (b + t) / 2.0
+    cm.setFrame(l - cx, r - cx, b - cz, t - cz)
+    card = parent.attachNewNode(cm.generate())
+    card.setPos(cx, 0, cz)
+    card.setR(roll)
+    card.setColor(*color)
+    card.setTwoSided(True)
+    return card
+
+
+def makeGlockIcon():
+    """A flat side-view Glock for 2D GUI use, in the XZ plane, centred on 0."""
+    root = NodePath(ICON_MARKER)
+    pad = 0.07
+    for l, r, b, t, roll, color in _ICON_SHAPES:
+        _iconCard(root, l - pad, r + pad, b - pad, t + pad, roll, _ICON_OUTLINE)
+    for l, r, b, t, roll, color in _ICON_SHAPES:
+        _iconCard(root, l, r, b, t, roll, color)
+    for k in range(_ICON_SERRATIONS):
+        x = -0.85 + k * 0.08
+        _iconCard(root, x, x + 0.035, 0.1, 0.38, 0, GLOCK_BLACK)
+    root.setLightOff()
+    root.flattenStrong()
+    return root
+
+
+def installGlockIcon():
+    """Swap the Squirt Gun gag icon for a Glock in the cached icon model.
+    Safe to call more than once. Does nothing when the mod is off."""
+    if not SquirtGunIsGlock:
+        return
+    try:
+        from panda3d.core import Filename, ModelPool, VirtualFileSystem, getModelPath, ConfigVariableString
+        if _iconModelRef and not _iconModelRef[0].find('**/' + ICON_MARKER).isEmpty():
+            return
+        loaded = loader.loadModel(ICON_MODEL)
+        if not loaded or loaded.isEmpty():
+            return
+        ext = ConfigVariableString('default-model-extension', '.bam').getValue() or '.bam'
+        fn = Filename(ICON_MODEL + ext)
+        VirtualFileSystem.getGlobalPtr().resolveFilename(fn, getModelPath().getValue())
+        pooled = ModelPool.getModel(fn, False)
+        if not pooled:
+            return
+        model = NodePath(pooled)
+        icon = model.find('**/' + ICON_NODE)
+        if icon.isEmpty():
+            return
+        if icon.find('**/' + ICON_MARKER).isEmpty():
+            bounds = icon.getTightBounds(icon)
+            icon.getChildren().detach()
+            if isinstance(icon.node(), GeomNode):
+                icon.node().removeAllGeoms()
+            glock = makeGlockIcon()
+            glock.reparentTo(icon)
+            if bounds:
+                lo, hi = bounds
+                width, height = hi[0] - lo[0], hi[2] - lo[2]
+                scale = min(width / 2.1, height / 1.6) if width > 0 and height > 0 else 1.0
+                glock.setScale(scale)
+                glock.setPos((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0)
+        # Keep a reference so ModelPool.garbageCollect() can't drop the
+        # patched copy and reload the original water pistol.
+        del _iconModelRef[:]
+        _iconModelRef.append(model)
+    except Exception:
+        import traceback
+        traceback.print_exc()
