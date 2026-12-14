@@ -3,6 +3,7 @@ from direct.showbase import DirectObject
 from toontown.suit import SuitDNA
 from direct.directnotify import DirectNotifyGlobal
 from toontown.coghq import LevelBattleManagerAI
+from toontown.toonbase import ToontownGlobals
 import random
 import functools
 
@@ -19,6 +20,14 @@ class LevelSuitPlannerAI(DirectObject.DirectObject):
         else:
             self.reserveCogSpecs = []
         self.battleCellSpecs = battleCellSpecs
+        # factory-level12-mix (on by default): every Cog in the Sellbot
+        # Factory, Foreman included, is a random Cog type from any department
+        # at level 12, with no skelecogs or v2.0 revives.
+        self.level12Mix = False
+        if simbase.config.GetBool('factory-level12-mix', True):
+            getFactoryId = getattr(self.level, 'getFactoryId', None)
+            if getFactoryId and getFactoryId() == ToontownGlobals.SellbotFactoryInt:
+                self.level12Mix = True
         self.__genSuitInfos(self.level.getCogLevel(), self.level.getCogTrack())
         self.battleMgr = LevelBattleManagerAI.LevelBattleManagerAI(self.air, self.level, battleCtor, battleExpAggreg)
         self.battleCellId2suits = {}
@@ -54,6 +63,12 @@ class LevelSuitPlannerAI(DirectObject.DirectObject):
             suitDict['zoneId'] = self.level.getEntityZoneId(spec['parentEntId'])
             suitDict['level'] += level
             suitDict['cogId'] = cogId
+            if self.level12Mix:
+                suitDict['suitName'] = random.choice(SuitDNA.suitHeadTypes)
+                suitDict['track'] = SuitDNA.getSuitDept(suitDict['suitName'])
+                suitDict['level'] = 12
+                suitDict['skeleton'] = 0
+                suitDict['revives'] = 0
             return suitDict
 
         self.suitInfos = {}
@@ -74,7 +89,10 @@ class LevelSuitPlannerAI(DirectObject.DirectObject):
     def __genSuitObject(self, suitDict, reserve):
         suit = self.cogCtor(simbase.air, self)
         dna = SuitDNA.SuitDNA()
-        dna.newSuitRandom(level=SuitDNA.getRandomSuitType(suitDict['level']), dept=suitDict['track'])
+        if suitDict.get('suitName'):
+            dna.newSuit(suitDict['suitName'])
+        else:
+            dna.newSuitRandom(level=SuitDNA.getRandomSuitType(suitDict['level']), dept=suitDict['track'])
         suit.dna = dna
         suit.setLevel(suitDict['level'])
         suit.setSkeleRevives(suitDict.get('revives'))
