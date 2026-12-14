@@ -101,8 +101,9 @@ def __startReveal(place):
     toon.stopUpdateSmartCamera()
     camera.wrtReparentTo(render)
     midpoint = (toon.getPos(render) + npc.getPos(render)) * 0.5
-    camera.setPos(toon, Point3(-9, 2.5, 4.0))
-    camera.lookAt(Point3(midpoint[0], midpoint[1], midpoint[2] + 2.5))
+    # Pulled back and aimed above their heads so the speech bubble fits.
+    camera.setPos(toon, Point3(-12, 2.5, 5.0))
+    camera.lookAt(Point3(midpoint[0], midpoint[1], midpoint[2] + 4.0))
     npc.pose('teleport', npc.getNumFrames('teleport') - 1)
     glitch = Sequence()
     for i in range(6):
@@ -112,6 +113,9 @@ def __startReveal(place):
         glitch.append(Wait(0.12 + 0.04 * i))
     reveal = Sequence(
         npc.getTeleportInTrack(),
+        # Like the battle SOS movie: nametags and chat bubbles only show for
+        # an active avatar, and a locally made NPC is not active until this.
+        Func(npc.addActive),
         Func(npc.loop, 'neutral'),
         Func(npc.setChatAbsolute, TTLocalizer.SOSBaitAndSwitchReveal % toon.getName(), CFSpeech | CFTimeout),
         Wait(3.5),
@@ -119,6 +123,7 @@ def __startReveal(place):
         glitch,
         Func(toon.show),
         Func(npc.clearChat),
+        Func(npc.removeActive),
         Func(npc.detachNode),
         Func(npc.delete),
         # Leave on a later frame, not from inside this interval.
