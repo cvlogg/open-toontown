@@ -7,6 +7,9 @@ from toontown.building import BuildingLayoutGlobals
 # Every view for a street or playground that is currently loaded on this client.
 _activeViews = []
 
+# The last reason a place could not get a view, shown in the mover so problems can be reported.
+lastError = None
+
 
 def getActiveViews(layoutZoneId=None):
     return [view for view in _activeViews if layoutZoneId is None or view.layoutZoneId == layoutZoneId]
@@ -18,24 +21,42 @@ def makeModelView(placeName, root):
                               includeStashed=True)
 
 
+def getModelViews():
+    """Every loaded model-place view (facility rooms, boss rooms, interiors) that is still in the scene."""
+    views = []
+    for view in _activeViews:
+        if not BuildingLayoutGlobals.isModelLayoutId(view.layoutZoneId) or view.root is None:
+            continue
+        try:
+            if view.root.isEmpty() or view.root.getTop() != render:
+                continue
+        except Exception:
+            continue
+        views.append(view)
+    return views
+
+
 def findModelViewAt(pos):
     """
     The loaded model-place view that the point (in render space) is in: the smallest one whose
     bounds hold it, or else the nearest. None if no model place is loaded.
     """
     best, bestScore = None, None
-    for view in _activeViews:
-        if not BuildingLayoutGlobals.isModelLayoutId(view.layoutZoneId) or view.root is None \
-                or view.root.isEmpty():
+    for view in getModelViews():
+        try:
+            bounds = view.root.getBounds()
+            if bounds.isEmpty() or not hasattr(bounds, 'getRadius'):
+                # Not a sphere: measure from the room's origin instead.
+                center, radius = view.root.getPos(render), 0.0
+                point = pos
+            else:
+                parent = view.root.getParent()
+                point = parent.getRelativePoint(render, pos)
+                center, radius = bounds.getCenter(), bounds.getRadius()
+            dist = (point - center).length()
+        except Exception:
+            BuildingLayoutView.notify.warning('Skipping a model view that could not be measured.')
             continue
-        bounds = view.root.getBounds()
-        if bounds.isEmpty():
-            continue
-        parent = view.root.getParent()
-        point = parent.getRelativePoint(render, pos) if not parent.isEmpty() else pos
-        center = bounds.getCenter()
-        radius = bounds.getRadius()
-        dist = (point - center).length()
         # Inside: rank by size, so the room you are in beats the whole floor around it. Outside: by distance.
         score = (0, radius) if dist <= radius else (1, dist - radius)
         if bestScore is None or score < bestScore:

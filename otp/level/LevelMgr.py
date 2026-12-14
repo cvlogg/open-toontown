@@ -25,11 +25,16 @@ class LevelMgr(LevelMgrBase.LevelMgrBase):
         try:
             from toontown.building.BuildingLayoutView import makeModelView
             self.layoutView = makeModelView('level:%s' % self.modelFilename, self.geom)
-        except Exception:
+        except Exception as e:
             import traceback
             self.notify.warning('Could not make a layout view for %s:\n%s' % (self.modelFilename,
                                                                               traceback.format_exc()))
             self.layoutView = None
+            try:
+                from toontown.building import BuildingLayoutView
+                BuildingLayoutView.lastError = '%s: %s: %s' % (self.modelFilename, e.__class__.__name__, e)
+            except Exception:
+                pass
 
     def __addModelEntities(self):
         # The level's static props (crates, money stacks, barrels...) are model entities placed from
