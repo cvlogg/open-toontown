@@ -21,6 +21,8 @@ class DistributedFurnitureItem(DistributedHouseItem.DistributedHouseItem, Distri
         self.__broadcastFrequency = 0.25
         self.__adjustStarted = 0
         self.furnitureMgr = None
+        self.furnitureMgrId = 0
+        self.mgrRequest = None
         self.transmitRelativeTo = None
         return
 
@@ -40,7 +42,14 @@ class DistributedFurnitureItem(DistributedHouseItem.DistributedHouseItem, Distri
     def disable(self):
         taskMgr.remove(self.__taskName)
         self.stopSmooth()
-        self.furnitureMgr.dfitems.remove(self)
+        if self.mgrRequest:
+            self.cr.relatedObjectMgr.abortRequest(self.mgrRequest)
+            self.mgrRequest = None
+        self.ignore(self.uniqueName('interiorLoaded'))
+        if self.zoneId is not None:
+            self.ignore('houseInteriorLoaded-%d' % self.zoneId)
+        if self.furnitureMgr and self in self.furnitureMgr.dfitems:
+            self.furnitureMgr.dfitems.remove(self)
         self.furnitureMgr = None
         DistributedHouseItem.DistributedHouseItem.disable(self)
         DistributedSmoothNode.DistributedSmoothNode.disable(self)
@@ -53,12 +62,43 @@ class DistributedFurnitureItem(DistributedHouseItem.DistributedHouseItem, Distri
         DistributedSmoothNode.DistributedSmoothNode.delete(self)
 
     def setItem(self, furnitureMgrId, blob):
-        self.furnitureMgr = self.cr.doId2do[furnitureMgrId]
-        self.furnitureMgr.dfitems.append(self)
         self.item = CatalogItem.getItem(blob, store=CatalogItem.Customization)
         self.assign(self.loadModel())
+        self.furnitureMgrId = furnitureMgrId
+        # The furniture manager and the house interior may show up after this
+        # item does, so wait for them instead of assuming they're here.
+        furnitureMgr = self.cr.doId2do.get(furnitureMgrId)
+        if furnitureMgr:
+            self.__gotFurnitureMgr(furnitureMgr)
+        else:
+            self.mgrRequest = self.cr.relatedObjectMgr.requestObjects([furnitureMgrId], allCallback=self.__gotFurnitureMgrList)
+
+    def __gotFurnitureMgrList(self, objects):
+        self.mgrRequest = None
+        if objects and objects[0]:
+            self.__gotFurnitureMgr(objects[0])
+
+    def __gotFurnitureMgr(self, furnitureMgr):
+        self.furnitureMgr = furnitureMgr
+        if self not in furnitureMgr.dfitems:
+            furnitureMgr.dfitems.append(self)
+        self.__attachToInterior()
+
+    def __attachToInterior(self):
+        if self.isEmpty() or not self.furnitureMgr:
+            return
         interior = self.furnitureMgr.getInteriorObject()
-        self.reparentTo(interior.interior)
+        if interior and getattr(interior, 'interior', None):
+            self.reparentTo(interior.interior)
+            return
+        if interior is None:
+            self.mgrRequest = self.cr.relatedObjectMgr.requestObjects([self.furnitureMgr.interiorId], allCallback=lambda objects: self.__attachLater())
+        elif self.zoneId is not None:
+            self.acceptOnce('houseInteriorLoaded-%d' % self.zoneId, self.__attachToInterior)
+
+    def __attachLater(self):
+        self.mgrRequest = None
+        self.__attachToInterior()
 
     def loadModel(self):
         return self.item.loadModel()

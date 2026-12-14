@@ -12,6 +12,18 @@ from toontown.catalog.CatalogWindowItem import CatalogWindowItem
 from toontown.estate import HouseGlobals
 from toontown.estate.DistributedHouseDoorAI import DistributedHouseDoorAI
 from toontown.estate.DistributedHouseInteriorAI import DistributedHouseInteriorAI
+from toontown.catalog.CatalogFurnitureItem import CatalogFurnitureItem
+from toontown.estate.DistributedClosetAI import DistributedClosetAI
+from toontown.estate.DistributedFurnitureManagerAI import DistributedFurnitureManagerAI
+from toontown.estate.DistributedTrunkAI import DistributedTrunkAI
+
+# Where the wardrobe and accessory trunk stand inside the house. These are the
+# closet and bank spots from the original house_interior3 layout.
+WARDROBE_POS_HPR = (-19.45, 24.7018, 0, 0, 0, 0)
+TRUNK_POS_HPR = (-21.4932, 5.76027, 0, 120, 0, 0)
+# Furniture types: the biggest boy/girl closets and trunks.
+WARDROBE_TYPES = {'m': 508, 'f': 518}
+TRUNK_TYPES = {'m': 4000, 'f': 4010}
 
 
 def getDefaultWallpaper():
@@ -35,8 +47,11 @@ class DistributedHouseAI(DistributedObjectAI):
     """
     notify = DirectNotifyGlobal.directNotify.newCategory('DistributedHouseAI')
 
-    def __init__(self, air, housePos, avatarId=0, name='', color=None):
+    def __init__(self, air, housePos, avatarId=0, name='', color=None, gender='m'):
         DistributedObjectAI.__init__(self, air)
+        self.gender = gender if gender in ('m', 'f') else 'm'
+        self.furnitureManager = None
+        self.furnitureItems = []
         self.housePos = housePos
         self.houseType = HouseGlobals.HOUSE_DEFAULT
         self.gardenPos = housePos
@@ -126,10 +141,27 @@ class DistributedHouseAI(DistributedObjectAI):
         self.door.generateWithRequired(self.zoneId)
         self.insideDoor.generateWithRequired(self.interiorZone)
 
+        if self.avatarId and simbase.config.GetBool('want-estate-wardrobe', True):
+            self.createWardrobe()
+
+    def createWardrobe(self):
+        # A wardrobe with every outfit and a trunk with every accessory.
+        self.furnitureManager = DistributedFurnitureManagerAI(self.air, self.name, self.interior.doId)
+        self.furnitureManager.generateWithRequired(self.interiorZone)
+        closet = DistributedClosetAI(self.air, self.furnitureManager, CatalogFurnitureItem(WARDROBE_TYPES[self.gender]),
+                                     WARDROBE_POS_HPR, self.avatarId)
+        closet.generateWithRequired(self.interiorZone)
+        trunk = DistributedTrunkAI(self.air, self.furnitureManager, CatalogFurnitureItem(TRUNK_TYPES[self.gender]),
+                                   TRUNK_POS_HPR, self.avatarId)
+        trunk.generateWithRequired(self.interiorZone)
+        self.furnitureItems = [closet, trunk]
+
     def delete(self):
-        for obj in (self.door, self.insideDoor, self.interior):
+        for obj in self.furnitureItems + [self.furnitureManager, self.door, self.insideDoor, self.interior]:
             if obj and not obj.isDeleted():
                 obj.requestDelete()
+        self.furnitureItems = []
+        self.furnitureManager = None
         self.door = None
         self.insideDoor = None
         self.interior = None

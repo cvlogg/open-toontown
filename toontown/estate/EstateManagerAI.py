@@ -6,6 +6,7 @@ from panda3d.toontown import DNAStorage, loadDNAFileAI
 from toontown.estate.DistributedEstateAI import DistributedEstateAI
 from toontown.estate.DistributedHouseAI import DistributedHouseAI
 from toontown.fishing.DistributedFishingPondAI import DistributedFishingPondAI
+from toontown.toon import ToonDNA
 from toontown.toonbase import ToontownGlobals
 
 ESTATE_DNA_FILE = 'estate_1.dna'
@@ -133,15 +134,18 @@ class EstateManagerAI(DistributedObjectAI):
 
     def loadNames(self, ownerId, avSet):
         names = {}
+        genders = {}
         toQuery = [avId for avId in avSet if avId]
         for avId in list(toQuery):
             av = self.air.doId2do.get(avId)
             if av and hasattr(av, 'getName'):
                 names[avId] = av.getName()
+                if hasattr(av, 'dna'):
+                    genders[avId] = av.dna.gender
                 toQuery.remove(avId)
 
         if not toQuery:
-            self.createEstate(ownerId, avSet, names)
+            self.createEstate(ownerId, avSet, names, genders)
             return
 
         remaining = set(toQuery)
@@ -151,9 +155,14 @@ class EstateManagerAI(DistributedObjectAI):
                 return
             if fields and 'setName' in fields:
                 names[avId] = fields['setName'][0]
+            if fields and 'setDNAString' in fields:
+                try:
+                    genders[avId] = ToonDNA.ToonDNA(fields['setDNAString'][0]).gender
+                except Exception:
+                    pass
             remaining.discard(avId)
             if not remaining:
-                self.createEstate(ownerId, avSet, names)
+                self.createEstate(ownerId, avSet, names, genders)
 
         for avId in toQuery:
             self.air.dbInterface.queryObject(self.air.dbId, avId,
@@ -164,7 +173,8 @@ class EstateManagerAI(DistributedObjectAI):
             self.notify.warning('Account lookup for %d timed out; opening the estate with just its owner.' % ownerId)
             self.createEstate(ownerId, [ownerId], {})
 
-    def createEstate(self, ownerId, avSet, names):
+    def createEstate(self, ownerId, avSet, names, genders=None):
+        genders = genders or {}
         taskMgr.remove(self.uniqueName('accountTimeout-%d' % ownerId))
         waiting = self.pending.pop(ownerId, [])
         if ownerId in self.estate:
@@ -176,6 +186,8 @@ class EstateManagerAI(DistributedObjectAI):
         owner = self.air.doId2do.get(ownerId)
         if owner and ownerId not in names:
             names[ownerId] = owner.getName()
+        if owner and ownerId not in genders and hasattr(owner, 'dna'):
+            genders[ownerId] = owner.dna.gender
 
         zoneId = self.air.allocateZone()
         self.estateZone[ownerId] = zoneId
@@ -189,7 +201,8 @@ class EstateManagerAI(DistributedObjectAI):
 
         houses = []
         for housePos, avId in enumerate(avSet):
-            house = DistributedHouseAI(self.air, housePos, avId, names.get(avId, '') if avId else '', housePos)
+            house = DistributedHouseAI(self.air, housePos, avId, names.get(avId, '') if avId else '', housePos,
+                                       gender=genders.get(avId, 'm'))
             house.generateWithRequired(zoneId)
             self.zone2owner[house.interiorZone] = ownerId
             houses.append(house)
