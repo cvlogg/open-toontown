@@ -630,7 +630,7 @@ class DistributedBattleBase(DistributedNode, BattleBase):
                 tracks[i] = PASS_ATTACK
             elif attackAffectsGroup(track, level):
                 targetIndex = -1
-            elif track == HEAL:
+            elif track == HEAL and not ToontownBattleGlobals.toonUpHitsCogs(track):
                 target = self.findToon(targets[i])
                 if target != None and self.activeToons.count(target) != 0:
                     targetIndex = self.activeToons.index(target)
@@ -1146,7 +1146,8 @@ class DistributedBattleBase(DistributedNode, BattleBase):
             level = response['level']
             target = response['target']
             targetId = target
-            if track == HEAL and not levelAffectsGroup(HEAL, level):
+            healsToons = track == HEAL and not ToontownBattleGlobals.toonUpHitsCogs(track)
+            if healsToons and not levelAffectsGroup(HEAL, level):
                 if target >= 0 and target < len(self.activeToons):
                     targetId = self.activeToons[target].doId
                 else:
@@ -1154,7 +1155,7 @@ class DistributedBattleBase(DistributedNode, BattleBase):
                     track = -1
                     level = -1
                     targetId = -1
-            elif track == HEAL and len(self.activeToons) == 1:
+            elif healsToons and len(self.activeToons) == 1:
                 self.notify.warning('invalid group target for heal')
                 track = -1
                 level = -1

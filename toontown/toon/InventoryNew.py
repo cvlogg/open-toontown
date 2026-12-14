@@ -1166,7 +1166,7 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
         return
 
     def getSingleGroupStr(self, track, level):
-        if track == HEAL_TRACK:
+        if track == HEAL_TRACK and not toonUpHitsCogs(track):
             if isGroup(track, level):
                 return TTLocalizer.InventoryAffectsAllToons
             else:
@@ -1177,7 +1177,7 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
             return TTLocalizer.InventoryAffectsOneCog
 
     def getToonupDmgStr(self, track, level):
-        if track == HEAL_TRACK:
+        if track == HEAL_TRACK and not toonUpHitsCogs(track):
             return TTLocalizer.InventoryHealString
         else:
             return TTLocalizer.InventoryDamageString

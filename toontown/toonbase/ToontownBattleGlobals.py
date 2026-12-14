@@ -97,6 +97,19 @@ MaxSkill = UberSkill + regMaxSkill
 # each gag a toon can hold, and how much damage every gag does to a cog.
 GagCheatMaxCount = 99
 GagCheatDamage = 255
+# Toon-Up on Cogs (toonup-damages-cogs config, on by default): a toon's own
+# Toon-Up gags are aimed at the Cogs instead of other toons, and do damage
+# equal to the Toon-Up amount shown in the gag's inventory tooltip (organic
+# and interactive prop bonuses included). NPC SOS Toon-Ups still heal.
+from panda3d.core import ConfigVariableBool
+ToonUpHitsCogs = ConfigVariableBool('toonup-damages-cogs', True).getValue()
+
+def toonUpHitsCogs(track, toonTrackCol = None):
+    # track: the attack's actual track. toonTrackCol: the attack's
+    # TOON_TRACK_COL (NPCSOS for an NPC's heal), when known.
+    if not ToonUpHitsCogs or track != HEAL_TRACK:
+        return False
+    return toonTrackCol is None or toonTrackCol == HEAL_TRACK
 UnpaidMaxSkills = [Levels[0][1] - 1,
  Levels[1][1] - 1,
  Levels[2][1] - 1,

@@ -659,7 +659,7 @@ class Movie(DirectObject.DirectObject):
 
                         if len(targets) > 0:
                             adict['target'] = targets
-                elif track == HEAL:
+                elif track == HEAL and not toonUpHitsCogs(track, ta[TOON_TRACK_COL]):
                     if levelAffectsGroup(HEAL, level):
                         targets = []
                         for t in toons:

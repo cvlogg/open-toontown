@@ -119,7 +119,8 @@ class BattleCalculatorAI:
             return (1, 100)
         tgtDef = 0
         numLured = 0
-        if atkTrack != HEAL:
+        healsToons = self.__healsToons(attack)
+        if not healsToons:
             for currTarget in atkTargets:
                 thisSuitDef = self.__targetDefense(currTarget, atkTrack)
                 if debug:
@@ -140,7 +141,7 @@ class BattleCalculatorAI:
                     trackExp = max(currTrackExp, trackExp)
 
         if debug:
-            if atkTrack == HEAL:
+            if healsToons:
                 self.notify.debug('Toon attack is a heal, no target def used')
             else:
                 self.notify.debug('Suit defense used for toon attack: ' + str(tgtDef))
@@ -166,7 +167,7 @@ class BattleCalculatorAI:
                 propAcc = AvLureBonusAccuracy[atkLevel]
         attackAcc = propAcc + trackExp + tgtDef
         currAtk = self.toonAtkOrder.index(attackIndex)
-        if currAtk > 0 and atkTrack != HEAL:
+        if currAtk > 0 and not healsToons:
             prevAtkId = self.toonAtkOrder[currAtk - 1]
             prevAttack = self.battle.toonAttacks[prevAtkId]
             prevAtkTrack = self.__getActualTrack(prevAttack)
@@ -185,7 +186,7 @@ class BattleCalculatorAI:
         if debug:
             self.notify.debug('setting atkAccResult to %d' % atkAccResult)
         acc = attackAcc + self.__calcToonAccBonus(attackIndex)
-        if atkTrack != LURE and atkTrack != HEAL:
+        if atkTrack != LURE and not healsToons:
             if atkTrack != DROP:
                 if numLured == len(atkTargets):
                     if debug:
@@ -243,8 +244,6 @@ class BattleCalculatorAI:
         return result
 
     def __targetDefense(self, suit, atkTrack):
-        if atkTrack == HEAL:
-            return 0
         suitDef = SuitBattleGlobals.SuitAttributes[suit.dna.name]['def'][suit.getLevel()]
         return -suitDef
 
@@ -254,15 +253,16 @@ class BattleCalculatorAI:
         targetList = []
         if atkTrack == NPCSOS:
             return targetList
+        healsToons = self.__healsToons(attack)
         if not attackAffectsGroup(atkTrack, atkLevel, attack[TOON_TRACK_COL]):
-            if atkTrack == HEAL:
+            if healsToons:
                 target = attack[TOON_TGT_COL]
             else:
                 target = self.battle.findSuit(attack[TOON_TGT_COL])
             if target != None:
                 targetList.append(target)
         else:
-            if atkTrack == HEAL or atkTrack == PETSOS:
+            if healsToons or atkTrack == PETSOS:
                 if attack[TOON_TRACK_COL] == NPCSOS or atkTrack == PETSOS:
                     targetList = self.battle.activeToons
                 else:
@@ -413,7 +413,8 @@ class BattleCalculatorAI:
         targetList = self.__createToonTargetList(toonId)
         atkHit, atkAcc = self.__calcToonAtkHit(toonId, targetList)
         atkTrack, atkLevel, atkHp = self.__getActualTrackLevelHp(attack)
-        if not atkHit and atkTrack != HEAL:
+        healsToons = self.__healsToons(attack)
+        if not atkHit and not healsToons:
             return
         validTargetAvail = 0
         lureDidDamage = 0
@@ -424,7 +425,7 @@ class BattleCalculatorAI:
             attackDamage = 0
             toonTarget = 0
             targetLured = 0
-            if atkTrack == HEAL or atkTrack == PETSOS:
+            if healsToons or atkTrack == PETSOS:
                 targetId = targetList[currTarget]
                 toonTarget = 1
             else:
@@ -530,7 +531,7 @@ class BattleCalculatorAI:
                     organicBonus = toon.checkGagBonus(attackTrack, attackLevel)
                     propBonus = self.__checkPropBonus(attackTrack)
                     attackDamage = getAvPropDamage(attackTrack, attackLevel, toon.experience.getExp(attackTrack), organicBonus, propBonus, self.propAndOrganicBonusStack)
-                    if attackTrack != HEAL and getattr(toon, 'gagCheatMode', 0):
+                    if not healsToons and getattr(toon, 'gagCheatMode', 0):
                         attackDamage = GagCheatDamage
                 if not self.__combatantDead(targetId, toon=toonTarget):
                     if self.__suitIsLured(targetId) and atkTrack == DROP:
@@ -541,10 +542,10 @@ class BattleCalculatorAI:
                 result = LURE_SUCCEEDED
             elif atkTrack != TRAP:
                 toon = self.battle.getToon(toonId)
-                if atkTrack != HEAL and toon.instantKillMode:
+                if not healsToons and toon.instantKillMode:
                     attackDamage = 32767
                 result = attackDamage
-                if atkTrack == HEAL:
+                if healsToons:
                     if not self.__attackHasHit(attack, suit=0):
                         result = result * 0.2
                     if self.notify.getDebug():
@@ -564,7 +565,7 @@ class BattleCalculatorAI:
                         self.notify.debug('Target of toon is not accessible!')
                     continue
                 targetIndex = targets.index(targetList[currTarget])
-                if atkTrack == HEAL:
+                if healsToons:
                     result = result / len(targetList)
                     if self.notify.getDebug():
                         self.notify.debug('Splitting heal among ' + str(len(targetList)) + ' targets')
@@ -592,7 +593,7 @@ class BattleCalculatorAI:
 
     def __getToonTargets(self, attack):
         track = self.__getActualTrack(attack)
-        if track == HEAL or track == PETSOS:
+        if self.__healsToons(attack) or track == PETSOS:
             return self.battle.activeToons
         else:
             return self.battle.activeSuits
@@ -667,7 +668,7 @@ class BattleCalculatorAI:
                     damageDone = attack[TOON_HP_COL][position]
                 if damageDone <= 0 or self.immortalSuits:
                     continue
-                if track == HEAL or track == PETSOS:
+                if self.__healsToons(attack) or track == PETSOS:
                     currTarget = targets[position]
                     if self.CAP_HEALS:
                         toonHp = self.__getToonHp(currTarget)
@@ -892,7 +893,7 @@ class BattleCalculatorAI:
             if currToonAttack != -1:
                 attack = self.battle.toonAttacks[currToonAttack]
                 atkTrack, atkLevel = self.__getActualTrackLevel(attack)
-                if atkTrack != HEAL and atkTrack != SOS and atkTrack != NO_ATTACK and atkTrack != NPCSOS and atkTrack != PETSOS:
+                if not self.__healsToons(attack) and atkTrack != SOS and atkTrack != NO_ATTACK and atkTrack != NPCSOS and atkTrack != PETSOS:
                     targets = self.__createToonTargetList(currToonAttack)
                     allTargetsDead = 1
                     for currTgt in targets:
@@ -953,7 +954,7 @@ class BattleCalculatorAI:
                 if self.itemIsCredit(atkTrack, atkLevel):
                     if atkTrack == TRAP or atkTrack == LURE:
                         pass
-                    elif atkTrack == HEAL:
+                    elif self.__healsToons(attack):
                         if damagesDone != 0:
                             self.__addAttackExp(attack)
                     else:
@@ -1565,6 +1566,12 @@ class BattleCalculatorAI:
         if track == PETSOS:
             return 0
         return level < self.creditLevel
+
+    def __healsToons(self, toonAttack):
+        # A Toon-Up that heals toons, as opposed to a toon's own Toon-Up aimed
+        # at the Cogs (see ToontownBattleGlobals.toonUpHitsCogs).
+        track = self.__getActualTrack(toonAttack)
+        return track == HEAL and not toonUpHitsCogs(track, toonAttack[TOON_TRACK_COL])
 
     def __getActualTrack(self, toonAttack):
         if toonAttack[TOON_TRACK_COL] == NPCSOS:
