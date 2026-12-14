@@ -624,12 +624,17 @@ class TalkAssistant(DirectObject.DirectObject):
             chatFlags = CFSpeech | CFTimeout
             if self.isThought(message):
                 chatFlags = CFThought
-            base.localAvatar.sendUpdate('setTalk', [0,
+            avId = base.localAvatar.doId
+            avName = base.localAvatar.getName()
+            base.localAvatar.sendUpdate('setTalk', [avId,
              0,
-             '',
+             avName,
              message,
              [],
              0])
+            # Astron's Client Agent never echoes a field update back to the
+            # client that sent it, so show our own chat bubble locally.
+            base.localAvatar.setTalk(avId, 0, avName, message, [], 0)
             messenger.send('chatUpdate', [message, chatFlags])
         return error
 
