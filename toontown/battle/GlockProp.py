@@ -9,7 +9,7 @@ sparks are all built from plain boxes and cards in code.
 """
 import random
 
-from panda3d.core import (ConfigVariableBool, GeomVertexFormat, GeomVertexData, GeomVertexWriter,
+from panda3d.core import (ConfigVariableBool, Filename, GeomVertexFormat, GeomVertexData, GeomVertexWriter,
                           GeomTriangles, Geom, GeomNode, NodePath, Point3, Vec3, CardMaker,
                           TransparencyAttrib)
 
@@ -161,16 +161,15 @@ def makeHitSpark():
 
 
 # --- Gag icon -------------------------------------------------------------
-# The gag icons all come from one model, phase_3.5/models/gui/inventory_icons.
-# Every screen that shows gag icons (inventory, battle menu, quests, rewards,
-# gag trees, toon details...) loads its own copy of that model, and Panda's
-# loader hands out copies of one cached original. Swapping the Squirt Gun
-# icon inside that cached original changes it everywhere at once.
+# The gag icons all come from one model, phase_3.5/models/gui/inventory_icons,
+# which every screen that shows gag icons (inventory, battle menu, quests,
+# rewards, gag trees, toon details...) loads with loader.loadModel. We wrap
+# loader.loadModel so each copy of that model gets the Squirt Gun icon swapped
+# for a Glock before anyone looks inside it.
 
 ICON_MODEL = 'phase_3.5/models/gui/inventory_icons'
 ICON_NODE = 'inventory_water_gun'
 ICON_MARKER = 'glock-icon'
-_iconModelRef = []
 
 # Flat icon shapes in a box roughly 2.0 wide by 1.5 tall, barrel pointing right:
 # (left, right, bottom, top, roll in degrees, color)
@@ -219,45 +218,61 @@ def makeGlockIcon():
     return root
 
 
+def _isIconModelPath(modelPath):
+    if not isinstance(modelPath, (str, Filename)):
+        return False
+    path = str(modelPath).replace('\\', '/').lstrip('/')
+    for ext in ('.bam', '.egg', '.pz'):
+        if path.endswith(ext):
+            path = path[:-len(ext)]
+    return path.endswith(ICON_MODEL)
+
+
+_iconTemplate = []
+
+
+def patchIconModel(model):
+    """Swap the Squirt Gun icon inside one loaded copy of inventory_icons."""
+    if model is None or not isinstance(model, NodePath) or model.isEmpty():
+        return
+    for icon in model.findAllMatches('**/' + ICON_NODE):
+        if not icon.find('**/' + ICON_MARKER).isEmpty():
+            continue
+        bounds = icon.getTightBounds(icon)
+        icon.getChildren().detach()
+        if isinstance(icon.node(), GeomNode):
+            icon.node().removeAllGeoms()
+        if not _iconTemplate:
+            _iconTemplate.append(makeGlockIcon())
+        glock = _iconTemplate[0].copyTo(icon)
+        if bounds:
+            lo, hi = bounds
+            width, height = hi[0] - lo[0], hi[2] - lo[2]
+            scale = min(width / 2.1, height / 1.6) if width > 0 and height > 0 else 1.0
+            glock.setScale(scale)
+            glock.setPos((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0)
+
+
 def installGlockIcon():
-    """Swap the Squirt Gun gag icon for a Glock in the cached icon model.
+    """Make every later load of the gag icon model show the Glock icon.
     Safe to call more than once. Does nothing when the mod is off."""
     if not SquirtGunIsGlock:
         return
-    try:
-        from panda3d.core import Filename, ModelPool, VirtualFileSystem, getModelPath, ConfigVariableString
-        if _iconModelRef and not _iconModelRef[0].find('**/' + ICON_MARKER).isEmpty():
-            return
-        loaded = loader.loadModel(ICON_MODEL)
-        if not loaded or loaded.isEmpty():
-            return
-        ext = ConfigVariableString('default-model-extension', '.bam').getValue() or '.bam'
-        fn = Filename(ICON_MODEL + ext)
-        VirtualFileSystem.getGlobalPtr().resolveFilename(fn, getModelPath().getValue())
-        pooled = ModelPool.getModel(fn, False)
-        if not pooled:
-            return
-        model = NodePath(pooled)
-        icon = model.find('**/' + ICON_NODE)
-        if icon.isEmpty():
-            return
-        if icon.find('**/' + ICON_MARKER).isEmpty():
-            bounds = icon.getTightBounds(icon)
-            icon.getChildren().detach()
-            if isinstance(icon.node(), GeomNode):
-                icon.node().removeAllGeoms()
-            glock = makeGlockIcon()
-            glock.reparentTo(icon)
-            if bounds:
-                lo, hi = bounds
-                width, height = hi[0] - lo[0], hi[2] - lo[2]
-                scale = min(width / 2.1, height / 1.6) if width > 0 and height > 0 else 1.0
-                glock.setScale(scale)
-                glock.setPos((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0)
-        # Keep a reference so ModelPool.garbageCollect() can't drop the
-        # patched copy and reload the original water pistol.
-        del _iconModelRef[:]
-        _iconModelRef.append(model)
-    except Exception:
-        import traceback
-        traceback.print_exc()
+    import builtins
+    ldr = getattr(builtins, 'loader', None)
+    if ldr is None or getattr(ldr, '_glockIconWrapped', False):
+        return
+    originalLoadModel = ldr.loadModel
+
+    def loadModel(modelPath, *args, **kw):
+        result = originalLoadModel(modelPath, *args, **kw)
+        try:
+            if _isIconModelPath(modelPath):
+                patchIconModel(result)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        return result
+
+    ldr.loadModel = loadModel
+    ldr._glockIconWrapped = True
