@@ -621,7 +621,7 @@ class Movie(DirectObject.DirectObject):
                         target = None
                         adict['targetType'] = 'observer'
                     adict['target'] = target
-                elif track == NPCSOS or track == NPC_COGS_MISS or track == NPC_TOONS_HIT or track == NPC_RESTOCK_GAGS or track == NPC_KILL_TOON or track == NPC_DELETE_TOON or track == PETSOS:
+                elif track == NPCSOS or track == NPC_COGS_MISS or track == NPC_TOONS_HIT or track == NPC_RESTOCK_GAGS or track == NPC_KILL_TOON or track == NPC_DELETE_TOON or track == NPC_BAIT_AND_SWITCH or track == PETSOS:
                     adict['special'] = 1
                     toonHandles = []
                     for t in toons:

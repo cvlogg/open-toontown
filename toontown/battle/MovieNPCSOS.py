@@ -35,11 +35,16 @@ def __deleteToon(attack, level, hp):
     return __doDeleteToon(attack, level, hp)
 
 
+def __baitAndSwitch(attack, level, hp):
+    return __doBaitAndSwitch(attack, level, hp)
+
+
 NPCSOSfn_dict = {ToontownBattleGlobals.NPC_COGS_MISS: __cogsMiss,
  ToontownBattleGlobals.NPC_TOONS_HIT: __toonsHit,
  ToontownBattleGlobals.NPC_RESTOCK_GAGS: __restockGags,
  ToontownBattleGlobals.NPC_KILL_TOON: __killToon,
- ToontownBattleGlobals.NPC_DELETE_TOON: __deleteToon}
+ ToontownBattleGlobals.NPC_DELETE_TOON: __deleteToon,
+ ToontownBattleGlobals.NPC_BAIT_AND_SWITCH: __baitAndSwitch}
 
 def doNPCSOSs(NPCSOSs):
     if len(NPCSOSs) == 0:
@@ -319,6 +324,26 @@ def __doDeleteToon(attack, level, hp):
     track.append(teleportOut(attack, npc))
     pbpText = attack['playByPlayText']
     pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSDeleteToon, track.getDuration())
+    return (track, pbpTrack)
+
+
+def __markForBait(target, npcId):
+    if target == base.localAvatar:
+        from toontown.toon import SOSToonDelete
+        SOSToonDelete.markLocalToonForBait(npcId)
+
+
+def __doBaitAndSwitch(attack, level, hp):
+    # Looks like a generous gift: pixie dust on the caller only.
+    target = attack['toon']
+    giftAttack = dict(attack)
+    giftAttack['baitTarget'] = [target]
+    track = __doSprinkle(giftAttack, 'baitTarget', 0)
+    if track == None:
+        return (Sequence(), Sequence())
+    track.append(Func(__markForBait, target, attack['npcId']))
+    pbpText = attack['playByPlayText']
+    pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSBaitAndSwitch, track.getDuration())
     return (track, pbpTrack)
 
 

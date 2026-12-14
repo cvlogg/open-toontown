@@ -2245,6 +2245,9 @@ MovieNPCSOSKillToon = 'Lights Out!'
 MovieNPCSOSKillToonLine = 'Sorry %s, it\'s lights out for you!'
 MovieNPCSOSDeleteToon = 'Toon Deleted!'
 MovieNPCSOSDeleteToonLine = 'Goodbye %s, time to make a new Toon!'
+MovieNPCSOSBaitAndSwitch = 'Toon Maxed Out!'
+SOSBaitAndSwitchReveal = 'Gotcha, %s! Nothing in Toontown is free!'
+SOSBaitAndSwitchGoodbye = 'Bye bye!'
 MovieNPCSOSRestockGags = 'Restocking %s gags!'
 MovieNPCSOSHeal = 'Heal'
 MovieNPCSOSTrap = 'Trap'
@@ -4933,7 +4936,7 @@ BattleGlobalTracks = ['toon-up',
  'throw',
  'squirt',
  'drop']
-BattleGlobalNPCTracks = ['restock', 'toons hit', 'cogs miss', 'knockout', 'delete toon']
+BattleGlobalNPCTracks = ['restock', 'toons hit', 'cogs miss', 'knockout', 'delete toon', 'max toon']
 BattleGlobalAvPropStrings = (('Feather',
   'Megaphone',
   'Lipstick',
@@ -6957,6 +6960,7 @@ NPCToonNames = {20000: 'Tutorial Tom',
  999: 'Toon Tailor',
  91001: 'Sir Sadsalot',
  91002: 'Professor Poof',
+ 91003: 'Lucky Lou',
  1000: lToonHQ,
  20001: Flippy,
  2001: Flippy,
