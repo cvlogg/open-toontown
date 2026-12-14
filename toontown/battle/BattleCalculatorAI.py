@@ -1365,7 +1365,7 @@ class BattleCalculatorAI:
         # Knockout SOS: the caller goes sad during the toon attacks, so Cogs
         # should not pick them as a target this round.
         for special in specials:
-            if NPCToons.getNPCTrack(special[TOON_TGT_COL]) == NPC_KILL_TOON:
+            if NPCToons.getNPCTrack(special[TOON_TGT_COL]) in (NPC_KILL_TOON, NPC_DELETE_TOON):
                 callerId = special[TOON_ID_COL]
                 caller = self.battle.getToon(callerId)
                 if caller != None and callerId in self.toonHPAdjusts and not caller.immortalMode:

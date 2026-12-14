@@ -32,6 +32,9 @@ NPC_TOONS_HIT = 8
 NPC_COGS_MISS = 9
 # Custom NPC SOS: knocks out (makes sad) the toon who calls it. See NPCToons.SpecialNPCFriends.
 NPC_KILL_TOON = 10
+# Custom NPC SOS: deletes the caller's toon (it goes sad, then the client
+# returns to Pick-A-Toon and deletes it there, leaving a 'Make A Toon' slot).
+NPC_DELETE_TOON = 11
 MIN_TRACK_INDEX = 0
 MAX_TRACK_INDEX = 6
 MIN_LEVEL_INDEX = 0

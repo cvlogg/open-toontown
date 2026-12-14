@@ -1376,8 +1376,8 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
                                 else:
                                     self.notify.warning('Invalid targetIndex %s in hps %s.' % (i, hps))
 
-                    elif track == NPC_KILL_TOON:
-                        # Knockout SOS: the toon who called it goes sad. Deal more
+                    elif track == NPC_KILL_TOON or track == NPC_DELETE_TOON:
+                        # Knockout / delete-toon SOS (the client deletes the toon itself afterwards): the toon who called it goes sad. Deal more
                         # damage than any heal this round could undo.
                         toon = self.getToon(toonId)
                         if toon != None and toonId in toonHpDict:

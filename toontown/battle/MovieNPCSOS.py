@@ -31,10 +31,15 @@ def __killToon(attack, level, hp):
     return __doKillToon(attack, level, hp)
 
 
+def __deleteToon(attack, level, hp):
+    return __doDeleteToon(attack, level, hp)
+
+
 NPCSOSfn_dict = {ToontownBattleGlobals.NPC_COGS_MISS: __cogsMiss,
  ToontownBattleGlobals.NPC_TOONS_HIT: __toonsHit,
  ToontownBattleGlobals.NPC_RESTOCK_GAGS: __restockGags,
- ToontownBattleGlobals.NPC_KILL_TOON: __killToon}
+ ToontownBattleGlobals.NPC_KILL_TOON: __killToon,
+ ToontownBattleGlobals.NPC_DELETE_TOON: __deleteToon}
 
 def doNPCSOSs(NPCSOSs):
     if len(NPCSOSs) == 0:
@@ -274,6 +279,46 @@ def __doKillToon(attack, level, hp):
     track.append(teleportOut(attack, npc))
     pbpText = attack['playByPlayText']
     pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSKillToon, track.getDuration())
+    return (track, pbpTrack)
+
+
+def __markForDelete(target):
+    # Only the caller's own client deletes the toon, through the normal
+    # Pick-A-Toon delete request (the server checks it is on their account).
+    if target == base.localAvatar:
+        from toontown.toon import SOSToonDelete
+        SOSToonDelete.markLocalToonForDelete()
+
+
+def __doDeleteToon(attack, level, hp):
+    npc = NPCToons.createLocalNPC(attack['npcId'])
+    target = attack['toon']
+    if npc == None:
+        return (Sequence(), Sequence())
+    track = Sequence(teleportIn(attack, npc))
+    # No pixie dust: the toon glitches in and out of existence, then goes sad.
+    glitch = Sequence()
+    for i in range(6):
+        glitch.append(Func(target.hide))
+        glitch.append(Wait(0.12))
+        glitch.append(Func(target.show))
+        glitch.append(Wait(0.12 + 0.04 * i))
+    effectTrack = Sequence(
+        Func(npc.headsUp, target),
+        Func(npc.setChatAbsolute, TTLocalizer.MovieNPCSOSDeleteToonLine % target.getName(), CFSpeech | CFTimeout),
+        ActorInterval(npc, 'wave'),
+        Parallel(glitch, ActorInterval(target, 'conked')),
+        Func(target.show),
+        Func(__markForDelete, target),
+        Func(__knockOut, target),
+        ActorInterval(target, 'lose'),
+        Func(target.pose, 'lose', max(target.getNumFrames('lose') - 1, 0)))
+    track.append(effectTrack)
+    track.append(Func(npc.setHpr, Vec3(180.0, 0.0, 0.0)))
+    track.append(Func(npc.clearChat))
+    track.append(teleportOut(attack, npc))
+    pbpText = attack['playByPlayText']
+    pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSDeleteToon, track.getDuration())
     return (track, pbpTrack)
 
 

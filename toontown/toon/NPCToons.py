@@ -241,6 +241,25 @@ NPCToonDict = {20000: (-1,
          'm',
          0,
          NPC_REGULAR),
+ 91002: (-1,
+         lnames[91002],
+         ('dll',
+          'ms',
+          'm',
+          'm',
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          19),
+         'm',
+         0,
+         NPC_REGULAR),
  1000: (-1,
         lnames[1000],
         'r',
@@ -11751,10 +11770,15 @@ FOnpcFriends = {9310: (ToontownBattleGlobals.LURE_TRACK,
 # Custom SOS cards that are never handed out as rewards (Cog buildings, Field
 # Offices, the caged toon in the boss battles). Only magic words give them out.
 KILL_TOON_NPC_ID = 91001
+DELETE_TOON_NPC_ID = 91002
 SpecialNPCFriends = {KILL_TOON_NPC_ID: (ToontownBattleGlobals.NPC_KILL_TOON,
                      0,
                      0,
-                     5)}
+                     5),
+ DELETE_TOON_NPC_ID: (ToontownBattleGlobals.NPC_DELETE_TOON,
+                      0,
+                      0,
+                      5)}
 npcFriends = dict(HQnpcFriends)
 npcFriends.update(FOnpcFriends)
 npcFriends.update(SpecialNPCFriends)

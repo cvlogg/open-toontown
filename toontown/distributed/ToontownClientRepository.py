@@ -223,6 +223,9 @@ class ToontownClientRepository(OTPClientRepository.OTPClientRepository):
         self.accept(self.avChoiceDoneEvent, self.__handleAvatarChooserDone, [avList])
         if ConfigVariableBool('want-gib-loader', 1).value:
             self.loadingBlocker = ToontownLoadingBlocker.ToontownLoadingBlocker(avList)
+        # A toon that called the delete-toon SOS card gets deleted now.
+        from toontown.toon import SOSToonDelete
+        SOSToonDelete.handleAvatarList(avList, self.loginFSM)
         return
 
     def __handleAvatarChooserDone(self, avList, doneStatus):
