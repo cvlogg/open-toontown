@@ -96,6 +96,13 @@ def __startReveal(place):
     npc.reparentTo(render)
     npc.setPos(toon, Point3(0, 5, 0))
     npc.headsUp(toon)
+    toon.headsUp(npc)
+    # Side-on two shot of Lou and the toon, so his speech bubble is in view.
+    toon.stopUpdateSmartCamera()
+    camera.wrtReparentTo(render)
+    midpoint = (toon.getPos(render) + npc.getPos(render)) * 0.5
+    camera.setPos(toon, Point3(-9, 2.5, 4.0))
+    camera.lookAt(Point3(midpoint[0], midpoint[1], midpoint[2] + 2.5))
     npc.pose('teleport', npc.getNumFrames('teleport') - 1)
     glitch = Sequence()
     for i in range(6):

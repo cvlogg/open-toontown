@@ -138,7 +138,7 @@ def __getPartTrack(particleEffect, startDelay, durationDelay, partExtraArgs):
     return Sequence(Wait(startDelay), ParticleInterval(pEffect, parent, worldRelative, duration=durationDelay, cleanup=True))
 
 
-def __doSprinkle(attack, recipients, hp = 0):
+def __doSprinkle(attack, recipients, hp = 0, onHit = None):
     toon = NPCToons.createLocalNPC(attack['npcId'])
     if toon == None:
         return
@@ -164,7 +164,10 @@ def __doSprinkle(attack, recipients, hp = 0):
         explodeEffect = BattleParticles.createParticleEffect(file='pixieExplode')
         poofEffect = BattleParticles.createParticleEffect(file='pixiePoof')
         wallEffect = BattleParticles.createParticleEffect(file='pixieWall')
-        mtrack = Parallel(__getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, toon, 0]), __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]), __getPartTrack(explodeEffect, 2.7, 1.0, [explodeEffect, toon, 0]), __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]), __getPartTrack(wallEffect, 4.05, 1.2, [wallEffect, toon, 0]), __getSoundTrack(level, 2, duration=3.1, node=toon), Sequence(Func(face90, target, toon, battle), ActorInterval(toon, 'sprinkle-dust')), Sequence(Wait(delay), Func(__healToon, target, hp)))
+        hitTrack = Sequence(Wait(delay), Func(__healToon, target, hp))
+        if onHit:
+            hitTrack.append(Func(onHit, target))
+        mtrack = Parallel(__getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, toon, 0]), __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]), __getPartTrack(explodeEffect, 2.7, 1.0, [explodeEffect, toon, 0]), __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]), __getPartTrack(wallEffect, 4.05, 1.2, [wallEffect, toon, 0]), __getSoundTrack(level, 2, duration=3.1, node=toon), Sequence(Func(face90, target, toon, battle), ActorInterval(toon, 'sprinkle-dust')), hitTrack)
         effectTrack.append(mtrack)
 
     track.append(effectTrack)
@@ -333,12 +336,22 @@ def __markForBait(target, npcId):
         SOSToonDelete.markLocalToonForBait(npcId)
 
 
+def __giveMaxLaff(target):
+    # Show the max laff right away (+N over the toon); the server sends the
+    # same values when the round ends.
+    from toontown.toonbase import ToontownGlobals
+    if target.hp == None:
+        return
+    target.setMaxHp(ToontownGlobals.MaxHpLimit)
+    target.toonUp(ToontownGlobals.MaxHpLimit - max(target.hp, 0))
+
+
 def __doBaitAndSwitch(attack, level, hp):
     # Looks like a generous gift: pixie dust on the caller only.
     target = attack['toon']
     giftAttack = dict(attack)
     giftAttack['baitTarget'] = [target]
-    track = __doSprinkle(giftAttack, 'baitTarget', 0)
+    track = __doSprinkle(giftAttack, 'baitTarget', 0, onHit=__giveMaxLaff)
     if track == None:
         return (Sequence(), Sequence())
     track.append(Func(__markForBait, target, attack['npcId']))
