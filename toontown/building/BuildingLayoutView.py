@@ -1,4 +1,4 @@
-from panda3d.core import CollisionNode, GeomNode, ModelNode, NodePath, Point3, TransformState, Vec3
+from panda3d.core import Character, CollisionNode, GeomNode, ModelNode, NodePath, Point3, TransformState, Vec3
 
 from direct.directnotify import DirectNotifyGlobal
 
@@ -10,6 +10,37 @@ _activeViews = []
 
 def getActiveViews(layoutZoneId=None):
     return [view for view in _activeViews if layoutZoneId is None or view.layoutZoneId == layoutZoneId]
+
+
+def makeModelView(placeName, root):
+    """A view of a plain-model place (a facility room, boss room or interior), keyed by a stable name."""
+    return BuildingLayoutView(BuildingLayoutGlobals.getModelLayoutId(placeName), root, modelObjects=True,
+                              includeStashed=True)
+
+
+def findModelViewAt(pos):
+    """
+    The loaded model-place view that the point (in render space) is in: the smallest one whose
+    bounds hold it, or else the nearest. None if no model place is loaded.
+    """
+    best, bestScore = None, None
+    for view in _activeViews:
+        if not BuildingLayoutGlobals.isModelLayoutId(view.layoutZoneId) or view.root is None \
+                or view.root.isEmpty():
+            continue
+        bounds = view.root.getBounds()
+        if bounds.isEmpty():
+            continue
+        parent = view.root.getParent()
+        point = parent.getRelativePoint(render, pos) if not parent.isEmpty() else pos
+        center = bounds.getCenter()
+        radius = bounds.getRadius()
+        dist = (point - center).length()
+        # Inside: rank by size, so the room you are in beats the whole floor around it. Outside: by distance.
+        score = (0, radius) if dist <= radius else (1, dist - radius)
+        if bestScore is None or score < bestScore:
+            best, bestScore = view, score
+    return best
 
 
 class BuildingLayoutView:
@@ -28,7 +59,8 @@ class BuildingLayoutView:
     """
     notify = DirectNotifyGlobal.directNotify.newCategory('BuildingLayoutView')
 
-    def __init__(self, layoutZoneId, root, extraRoots=(), preserveTransforms=False, modelObjects=False):
+    def __init__(self, layoutZoneId, root, extraRoots=(), preserveTransforms=False, modelObjects=False,
+                 includeStashed=False):
         # modelObjects: root is a plain model (a Cog HQ), so index its named pieces instead of DNA objects.
         self.layoutZoneId = layoutZoneId
         self.root = root
@@ -44,6 +76,9 @@ class BuildingLayoutView:
         # {NodePath: (mover NodePath, object transform relative to the mover)}.
         # The mover is the node we set transforms on; today it is always the object itself.
         self.movers = {}
+        # includeStashed: also index stashed parts (facility rooms stash what the toon can't see).
+        # Off for Cog HQ areas, so the "#n" numbering of their saved keys stays the same.
+        self.includeStashed = includeStashed
         if modelObjects:
             self.__indexModel(root)
         else:
@@ -166,7 +201,7 @@ class BuildingLayoutView:
         rootBounds = root.getBounds()
         # A group spanning half the area or more is structure (all the geometry, a building's shell), not a thing.
         groupRadius = 0.5 * rootBounds.getRadius() if not rootBounds.isEmpty() else 0
-        stack = list(reversed(root.getChildren()))
+        stack = list(reversed(self.__allChildren(root)))
         while stack:
             np = stack.pop()
             name = np.getName()
@@ -174,15 +209,28 @@ class BuildingLayoutView:
             if np.node().isOfType(CollisionNode.getClassType()) or any(
                     word in lower for word in BuildingLayoutGlobals.HQ_UNMOVABLE_WORDS):
                 continue
+            # Animated actors (NPC Toons standing in an interior) are not part of the place.
+            if np.node().isOfType(Character.getClassType()):
+                continue
             bounds = np.getBounds()
             if bounds.isEmpty():
                 continue
             isGeom = np.node().isOfType(GeomNode.getClassType())
+            if self.includeStashed and BuildingLayoutGlobals.LEVEL_ZONE_NODE_RE.match(name):
+                stack.extend(reversed(self.__allChildren(np)))
+                continue
             if bounds.getRadius() > BuildingLayoutGlobals.MAX_MOVABLE_RADIUS or (
                     not isGeom and (not name or bounds.getRadius() >= groupRadius)):
-                stack.extend(reversed(np.getChildren()))
+                stack.extend(reversed(self.__allChildren(np)))
                 continue
             if not isGeom and np.find('**/+GeomNode').isEmpty():
+                continue
+            if isGeom and self.includeStashed and bounds.getRadius() >= groupRadius:
+                # In a room, geometry this big is the room itself (walls, ceiling): not something to drag.
+                continue
+            if not isGeom and not np.find('**/+Character').isEmpty():
+                # Holds an actor: look inside for the pieces around it instead.
+                stack.extend(reversed(self.__allChildren(np)))
                 continue
             key = BuildingLayoutGlobals.makeHQKey(name)
             np = self.__makePivot(np)
@@ -196,6 +244,14 @@ class BuildingLayoutView:
             self.depths[key] = 0
             self.originals[np] = np.getTransform(self.root)
             self.movers[np] = (np, TransformState.makeIdentity())
+
+    def __allChildren(self, np):
+        children = list(np.getChildren())
+        if not self.includeStashed:
+            return children
+        stashed = np.getStashedChildren()
+        children.extend(stashed.getPath(i) for i in range(stashed.getNumPaths()))
+        return children
 
     @staticmethod
     def __makePivot(np):
@@ -219,6 +275,25 @@ class BuildingLayoutView:
             np.unstash()
             pivot.stash()
         return pivot
+
+    def addPiece(self, key, np):
+        """
+        Adds one more movable piece after indexing (a facility's crate or prop placed by the level),
+        at its current place, and applies its saved move if there is one.
+        """
+        if np.isEmpty() or key in self.nodes or not BuildingLayoutGlobals.isValidKey(key):
+            return False
+        self.nodes[key] = [np]
+        self.nodeKeys[np.node()] = key
+        self.frames[np] = self.root
+        self.depths[key] = 0
+        self.originals[np] = np.getTransform(self.root)
+        self.movers[np] = (np, TransformState.makeIdentity())
+        mgr = getattr(base.cr, 'buildingLayoutMgr', None)
+        transform = mgr.getZoneOverrides(self.layoutZoneId).get(key) if mgr else None
+        if transform:
+            self.applyOverride(key, *transform)
+        return True
 
     # Queries
 
