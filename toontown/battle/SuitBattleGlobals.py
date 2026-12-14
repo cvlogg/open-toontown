@@ -2883,6 +2883,49 @@ SuitAttributes = {'f': {'name': TTLocalizer.SuitFlunky,
                       50,
                       50,
                       50)))}}
+# Every Cog type can be any level up to MAX_PADDED_SUIT_LEVEL. Normally a Cog
+# only has stats for its 5 own levels (a Flunky is 1-5, Mr. Hollywood 8-12);
+# here the hp/def/acc tables and each attack's hp/acc/freq tables get extended
+# so any Cog can be level 12 (used by factory-level12-mix). Real levels keep
+# their original values; only the new, previously unreachable entries are
+# added, so normal Cogs are unchanged. Runs on both client and AI so their
+# tables match.
+MAX_PADDED_SUIT_LEVEL = 12
+
+
+def _extendTuple(values, length, cap=None):
+    values = list(values)
+    if len(values) >= length:
+        return tuple(values)
+    step = max(1, int(round(float(values[-1] - values[0]) / max(1, len(values) - 1))))
+    while len(values) < length:
+        nxt = values[-1] + step
+        if cap is not None:
+            nxt = min(nxt, max(cap, values[-1]))
+        values.append(nxt)
+    return tuple(values)
+
+
+def _padSuitAttributes(maxLevel=MAX_PADDED_SUIT_LEVEL):
+    for data in SuitAttributes.values():
+        length = maxLevel - data['level']
+        if len(data['hp']) >= length:
+            continue
+        hp = list(data['hp'])
+        for i in range(len(hp), length):
+            actual = data['level'] + i + 1
+            hp.append(200 if actual >= 12 else (actual + 1) * (actual + 2))
+        data['hp'] = tuple(hp)
+        data['def'] = _extendTuple(data['def'], length, cap=55)
+        data['acc'] = _extendTuple(data['acc'], length, cap=55)
+        attacks = []
+        for name, dmg, acc, freq in data['attacks']:
+            freq = tuple(freq) + (freq[-1],) * (length - len(freq))
+            attacks.append((name, _extendTuple(dmg, length), _extendTuple(acc, length, cap=95), freq))
+        data['attacks'] = tuple(attacks)
+
+
+_padSuitAttributes()
 ATK_TGT_UNKNOWN = 1
 ATK_TGT_SINGLE = 2
 ATK_TGT_GROUP = 3
