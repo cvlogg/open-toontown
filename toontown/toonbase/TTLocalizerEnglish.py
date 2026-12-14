@@ -9771,3 +9771,15 @@ InteractivePropTrackBonusTerms = {0: 'Super Toon-Up!',
  5: 'Super Squirt!',
  6: ''}
 PlayingCardUnknown = 'Card Name is unknown'
+
+# Glock mod (squirt-gun-is-glock config, on by default): the Squirt Gun gag is a
+# handgun, so rename it everywhere it's shown (inventory, tooltips, quests).
+from panda3d.core import ConfigVariableBool as _GlockConfigBool
+if _GlockConfigBool('squirt-gun-is-glock', True).getValue():
+    def _glockRename(table, name):
+        squirt = list(table[5])
+        squirt[2] = name
+        return table[:5] + (tuple(squirt),) + table[6:]
+    BattleGlobalAvPropStrings = _glockRename(BattleGlobalAvPropStrings, 'Glock')
+    BattleGlobalAvPropStringsSingular = _glockRename(BattleGlobalAvPropStringsSingular, 'a Glock')
+    BattleGlobalAvPropStringsPlural = _glockRename(BattleGlobalAvPropStringsPlural, 'Glocks')
