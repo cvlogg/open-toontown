@@ -1376,6 +1376,14 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
                                 else:
                                     self.notify.warning('Invalid targetIndex %s in hps %s.' % (i, hps))
 
+                    elif track == NPC_KILL_TOON:
+                        # Knockout SOS: the toon who called it goes sad. Deal more
+                        # damage than any heal this round could undo.
+                        toon = self.getToon(toonId)
+                        if toon != None and toonId in toonHpDict:
+                            self.notify.debug('NPC_KILL_TOON: toon: %d knocked out' % toonId)
+                            toonHpDict[toonId][1] += max(toon.hp, 0) + toon.maxHp * 10
+                            toonHpDict[toonId][2] = 1
                     elif track == NPC_RESTOCK_GAGS:
                         for at in self.activeToons:
                             toon = self.getToon(at)

@@ -1362,6 +1362,15 @@ class BattleCalculatorAI:
         for t in self.battle.activeToons:
             self.toonHPAdjusts[t] = 0
 
+        # Knockout SOS: the caller goes sad during the toon attacks, so Cogs
+        # should not pick them as a target this round.
+        for special in specials:
+            if NPCToons.getNPCTrack(special[TOON_TGT_COL]) == NPC_KILL_TOON:
+                callerId = special[TOON_ID_COL]
+                caller = self.battle.getToon(callerId)
+                if caller != None and callerId in self.toonHPAdjusts and not caller.immortalMode:
+                    self.toonHPAdjusts[callerId] = -max(caller.hp, 0)
+
         self.__clearBonuses()
         self.__updateActiveToons()
         self.delayedUnlures = []

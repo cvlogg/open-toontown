@@ -27,9 +27,14 @@ def __restockGags(attack, level, hp):
     return __doRestockGags(attack, level, hp)
 
 
+def __killToon(attack, level, hp):
+    return __doKillToon(attack, level, hp)
+
+
 NPCSOSfn_dict = {ToontownBattleGlobals.NPC_COGS_MISS: __cogsMiss,
  ToontownBattleGlobals.NPC_TOONS_HIT: __toonsHit,
- ToontownBattleGlobals.NPC_RESTOCK_GAGS: __restockGags}
+ ToontownBattleGlobals.NPC_RESTOCK_GAGS: __restockGags,
+ ToontownBattleGlobals.NPC_KILL_TOON: __killToon}
 
 def doNPCSOSs(NPCSOSs):
     if len(NPCSOSs) == 0:
@@ -233,6 +238,42 @@ def __doRestockGags(attack, level, hp):
     elif level == -1:
         text = TTLocalizer.MovieNPCSOSAll
     pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSRestockGags % text, track.getDuration())
+    return (track, pbpTrack)
+
+
+def __knockOut(target):
+    # Show the laff loss locally; the server sets the real hp when the movie ends.
+    if target.hp != None and target.hp > 0:
+        target.takeDamage(target.hp)
+
+
+def __doKillToon(attack, level, hp):
+    npc = NPCToons.createLocalNPC(attack['npcId'])
+    target = attack['toon']
+    if npc == None:
+        return (Sequence(), Sequence())
+    battle = attack['battle']
+    track = Sequence(teleportIn(attack, npc))
+    sprayEffect = BattleParticles.createParticleEffect(file='pixieSpray')
+    dropEffect = BattleParticles.createParticleEffect(file='pixieDrop')
+    poofEffect = BattleParticles.createParticleEffect(file='pixiePoof')
+    # Dark dust instead of the usual sparkly pink.
+    for effect in (sprayEffect, dropEffect, poofEffect):
+        effect.setColorScale(0.25, 0.2, 0.3, 1)
+    loseDuration = target.getDuration('lose')
+    hitDelay = 2.5
+    effectTrack = Parallel(
+        Sequence(Func(npc.headsUp, target), Func(npc.setChatAbsolute, TTLocalizer.MovieNPCSOSKillToonLine % target.getName(), CFSpeech | CFTimeout), ActorInterval(npc, 'sprinkle-dust')),
+        __getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, npc, 0]),
+        __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]),
+        __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]),
+        Sequence(Wait(hitDelay), Func(__knockOut, target), ActorInterval(target, 'lose'), Func(target.pose, 'lose', max(target.getNumFrames('lose') - 1, 0))))
+    track.append(effectTrack)
+    track.append(Func(npc.setHpr, Vec3(180.0, 0.0, 0.0)))
+    track.append(Func(npc.clearChat))
+    track.append(teleportOut(attack, npc))
+    pbpText = attack['playByPlayText']
+    pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSKillToon, track.getDuration())
     return (track, pbpTrack)
 
 

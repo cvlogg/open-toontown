@@ -2241,6 +2241,8 @@ MovieNPCSOSGreeting = 'Hi %s! Glad to help!'
 MovieNPCSOSGoodbye = 'See you later!'
 MovieNPCSOSToonsHit = 'Toons Always Hit!'
 MovieNPCSOSCogsMiss = 'Cogs Always Miss!'
+MovieNPCSOSKillToon = 'Lights Out!'
+MovieNPCSOSKillToonLine = 'Sorry %s, it\'s lights out for you!'
 MovieNPCSOSRestockGags = 'Restocking %s gags!'
 MovieNPCSOSHeal = 'Heal'
 MovieNPCSOSTrap = 'Trap'
@@ -4929,7 +4931,7 @@ BattleGlobalTracks = ['toon-up',
  'throw',
  'squirt',
  'drop']
-BattleGlobalNPCTracks = ['restock', 'toons hit', 'cogs miss']
+BattleGlobalNPCTracks = ['restock', 'toons hit', 'cogs miss', 'knockout']
 BattleGlobalAvPropStrings = (('Feather',
   'Megaphone',
   'Lipstick',
@@ -6951,6 +6953,7 @@ CatalogPastButtonText = 'To Past Items'
 TutorialHQOfficerName = 'HQ Harry'
 NPCToonNames = {20000: 'Tutorial Tom',
  999: 'Toon Tailor',
+ 91001: 'Lights-Out Larry',
  1000: lToonHQ,
  20001: Flippy,
  2001: Flippy,

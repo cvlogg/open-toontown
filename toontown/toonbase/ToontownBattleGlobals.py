@@ -30,6 +30,8 @@ DROP_TRACK = 6
 NPC_RESTOCK_GAGS = 7
 NPC_TOONS_HIT = 8
 NPC_COGS_MISS = 9
+# Custom NPC SOS: knocks out (makes sad) the toon who calls it. See NPCToons.SpecialNPCFriends.
+NPC_KILL_TOON = 10
 MIN_TRACK_INDEX = 0
 MAX_TRACK_INDEX = 6
 MIN_LEVEL_INDEX = 0

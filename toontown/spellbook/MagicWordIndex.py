@@ -353,6 +353,29 @@ class MaxGags(MagicWord):
         toon.d_setInventory(toon.inventory.makeNetString())
         return "Gag cheat mode is on for {}: 99 of every unlocked gag, no misses, 255 damage.".format(toon.getName())
 
+class KillSOS(MagicWord):
+    aliases = ["knockoutsos", "deathsos", "sadsos"]
+    desc = "Gives the target the Lights-Out Larry SOS card, which makes the toon who calls it go sad."
+    advancedDesc = "Adds the given number of calls (default 1, max 100) of the Lights-Out Larry knockout SOS card " \
+                   "to the target's SOS cards. In battle, calling it drops the caller's laff to 0 and they go sad " \
+                   "like any other battle loss (gags are lost and they are sent back to the playground). It does " \
+                   "nothing to a toon with ~immortal on. The card is never given out as a reward."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("amount", int, False, 1)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import NPCToons
+        amount = args[0]
+        if amount < 1 or amount > toon.maxCallsPerNPC:
+            return "Amount must be between 1 and {}.".format(toon.maxCallsPerNPC)
+        npcId = NPCToons.KILL_TOON_NPC_ID
+        if not toon.attemptAddNPCFriend(npcId, amount):
+            return "{}'s SOS cards are full ({} different cards). Use some up first.".format(
+                toon.getName(), toon.getMaxNPCFriends())
+        return "Gave {} {} call(s) of the {} knockout SOS card. Call it from SOS in battle.".format(
+            toon.getName(), toon.NPCFriendsDict.get(npcId, amount), NPCToons.getNPCName(npcId))
+
 class MaxDoodle(MagicWord):
     aliases = ["maxpet", "maxdoodles", "maxpets"]
     desc = "Maxes the target's Doodle: every trick at full aptitude, best traits, and a perfectly content mood."
