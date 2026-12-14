@@ -20,6 +20,7 @@ Positions and headings are relative to the object's frame: the movable object it
 """
 
 import re
+import zlib
 
 from toontown.hood import ZoneUtil
 
@@ -62,6 +63,26 @@ def getCogHQLayoutZones():
             ToontownGlobals.LawbotHQ, ToontownGlobals.LawbotLobby, ToontownGlobals.LawbotOfficeExt)
 
 
+# Places that are plain models with no fixed zone of their own: Cog facility rooms (factories, mints,
+# DA offices, golf courses, law office floors), Cog boss rooms and building interiors. Each gets a
+# "model layout id" made from a stable name for the place (its model file, or its interior's zone),
+# with the top bit set so it can never clash with a real zone id. Their objects use "hq:" keys.
+MODEL_LAYOUT_BASE = 0x80000000
+MODEL_LAYOUT_MAX = 0xFFFFFFFF
+
+
+# Facility room models split into numbered zones ("zone12..."). A zone is a whole room, never a piece to drag.
+LEVEL_ZONE_NODE_RE = re.compile(r'^zone\d', re.IGNORECASE)
+
+
+def getModelLayoutId(placeName):
+    return MODEL_LAYOUT_BASE | (zlib.crc32(placeName.encode('utf-8')) & 0x7FFFFFFF)
+
+
+def isModelLayoutId(layoutZoneId):
+    return isinstance(layoutZoneId, int) and MODEL_LAYOUT_BASE <= layoutZoneId <= MODEL_LAYOUT_MAX
+
+
 def makeHQKey(nodeName):
     name = HQ_NAME_BAD_CHARS_RE.sub('_', nodeName or '')[:100] or 'node'
     return HQ_KEY_PREFIX + name
@@ -102,9 +123,11 @@ OVERRIDE_CHANGED_EVENT = 'buildingLayoutOverrideChanged'
 def getLayoutZoneId(zoneId):
     """
     Returns the layout zone for any street or playground zone, or None for
-    zones the editor does not support (interiors, estates, Cog HQ interiors, dynamic zones).
-    Cog HQ courtyards, lobbies and factory exteriors use their own zone, rounded to 100.
+    zones that have no layout of their own. Cog HQ courtyards, lobbies and factory exteriors use
+    their own zone, rounded to 100. A model layout id (see getModelLayoutId) is its own layout zone.
     """
+    if isModelLayoutId(zoneId):
+        return zoneId
     if zoneId is None or zoneId <= 0 or ZoneUtil.isDynamicZone(zoneId) or ZoneUtil.tutorialDict:
         return None
     if ZoneUtil.isCogHQZone(zoneId):

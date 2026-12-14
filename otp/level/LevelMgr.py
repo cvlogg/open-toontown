@@ -1,4 +1,5 @@
 from direct.showbase.PythonUtil import Functor
+from panda3d.core import NodePath
 from . import LevelMgrBase
 
 class LevelMgr(LevelMgrBase.LevelMgrBase):
@@ -9,12 +10,46 @@ class LevelMgr(LevelMgrBase.LevelMgrBase):
         if not self.geom:
             import pdb
             pdb.set_trace()
+        self.layoutView = None
+        self.__makeLayoutView()
+        if self.layoutView:
+            self.accept(self.level.getLevelPostCreateEvent(), self.__addModelEntities)
         self.zoneNums = []
         self.level.zoneNum2zoneId = {}
         self.level.zoneId2zoneNum = {}
         self.accept(self.level.getEntityOfTypeCreateEvent('zone'), self.handleZoneCreated)
 
+    def __makeLayoutView(self):
+        # Let the admin mover move this facility room's pieces (factory, mint, DA office, golf course).
+        # Done now, before the level's own objects (crates, goons, platforms) are attached to the model.
+        try:
+            from toontown.building.BuildingLayoutView import makeModelView
+            self.layoutView = makeModelView('level:%s' % self.modelFilename, self.geom)
+        except Exception:
+            import traceback
+            self.notify.warning('Could not make a layout view for %s:\n%s' % (self.modelFilename,
+                                                                              traceback.format_exc()))
+            self.layoutView = None
+
+    def __addModelEntities(self):
+        # The level's static props (crates, money stacks, barrels...) are model entities placed from
+        # its spec, not part of the room model; make them movable too. Keyed by entity id.
+        view = self.layoutView
+        if not view or view.root is None:
+            return
+        try:
+            for entId in self.level.entType2ids.get('model', []):
+                entity = self.level.getEntity(entId)
+                if entity is not None and not entity.isEmpty() and getattr(entity, 'model', None):
+                    view.addPiece('hq:entity_%d' % entId, NodePath(entity))
+        except Exception:
+            import traceback
+            self.notify.warning('Could not add model entities to the layout view:\n%s' % traceback.format_exc())
+
     def destroy(self):
+        if self.layoutView:
+            self.layoutView.destroy()
+            self.layoutView = None
         del self.level.zoneIds
         del self.level.zoneId2zoneNum
         del self.level.zoneNum2zoneId

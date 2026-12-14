@@ -5,6 +5,9 @@ from toontown.building import BuildingLayoutGlobals
 from toontown.building import BuildingLayoutView
 from toontown.building import CharacterRoutes
 
+# How often to look for newly loaded interiors and boss rooms to give a layout view.
+PLACE_WATCH_PERIOD = 0.2
+
 
 class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
     """
@@ -20,6 +23,8 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
         # {layoutZoneId: {key: (x, y, z, h)}}
         self.overrides = {}
         self.editorAccessLevel = None
+        # {NodePath key: BuildingLayoutView} for interiors and boss rooms found by the place watcher.
+        self.placeViews = {}
 
     def generate(self):
         DistributedObject.DistributedObject.generate(self)
@@ -30,6 +35,7 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
         # The admin menu hotkey lives as long as a layout manager does; the menu checks access itself.
         from toontown.admin import AdminMenu
         AdminMenu.installHotkey()
+        taskMgr.add(self.__watchPlaces, self.uniqueName('watchPlaces'))
         # A street or playground may already be loaded (e.g. after a district switch).
         for view in BuildingLayoutView.getActiveViews():
             for key in view.getKeys():
@@ -43,6 +49,10 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
                 route.resetBuilding(route.key)
 
     def disable(self):
+        taskMgr.remove(self.uniqueName('watchPlaces'))
+        for view in self.placeViews.values():
+            view.destroy()
+        self.placeViews = {}
         if self.cr.buildingLayoutMgr is self:
             # Only the current manager owns the hotkey; an old district's manager may disable later.
             from toontown.admin import AdminMenu
@@ -109,10 +119,60 @@ class DistributedBuildingLayoutMgr(DistributedObject.DistributedObject):
         except NameError:
             return None
         layoutZoneId = BuildingLayoutGlobals.getLayoutZoneId(zoneId)
-        views = BuildingLayoutView.getActiveViews(layoutZoneId)
+        views = BuildingLayoutView.getActiveViews(layoutZoneId) if layoutZoneId is not None else []
         if views:
             return views[-1]
-        return None
+        # Not on a street, playground or HQ area: a facility room, boss room or interior.
+        try:
+            return BuildingLayoutView.findModelViewAt(localAvatar.getPos(render))
+        except Exception:
+            return None
+
+    # Interiors and boss rooms
+
+    def __watchPlaces(self, task):
+        """
+        Gives every loaded building interior and Cog boss room a layout view, so its pieces can be
+        moved and saved moves show up. Facility rooms get theirs from their LevelMgr instead.
+        """
+        task.delayTime = PLACE_WATCH_PERIOD
+        try:
+            self.__updatePlaceViews()
+        except Exception:
+            # Never let the admin mover break moving around the game.
+            import traceback
+            self.notify.warning('Place watcher failed:\n%s' % traceback.format_exc())
+        return task.again
+
+    def __updatePlaceViews(self):
+        from toontown.hood import ZoneUtil
+        from toontown.suit.DistributedBossCog import DistributedBossCog
+        seen = set()
+        for do in list(self.cr.doId2do.values()):
+            if isinstance(do, DistributedBossCog):
+                root = getattr(do, 'geom', None)
+                name = 'boss:%s' % do.__class__.__name__
+            else:
+                root = getattr(do, 'interior', None)
+                if root is None:
+                    continue
+                zoneId = getattr(do, 'zoneId', None)
+                if zoneId and not ZoneUtil.isDynamicZone(zoneId):
+                    # Toon interiors are laid out per building, so each interior zone has its own layout.
+                    name = 'interior:%d' % ZoneUtil.getCanonicalZoneId(zoneId)
+                else:
+                    name = 'interior:%s' % do.__class__.__name__
+            if not hasattr(root, 'isEmpty') or root.isEmpty() or root.getParent().isEmpty():
+                continue
+            nodeId = root.getKey()
+            seen.add(nodeId)
+            if nodeId not in self.placeViews:
+                self.placeViews[nodeId] = BuildingLayoutView.makeModelView(name, root)
+        for nodeId in list(self.placeViews.keys()):
+            view = self.placeViews[nodeId]
+            if nodeId not in seen or view.root is None or view.root.isEmpty():
+                view.destroy()
+                del self.placeViews[nodeId]
 
     # Requests, checked again on the AI
 
