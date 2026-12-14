@@ -1376,6 +1376,26 @@ class DistributedBattleBaseAI(DistributedObjectAI.DistributedObjectAI, BattleBas
                                 else:
                                     self.notify.warning('Invalid targetIndex %s in hps %s.' % (i, hps))
 
+                    elif track == NPC_KILL_TOON or track == NPC_DELETE_TOON:
+                        # Knockout / delete-toon SOS (the client deletes the toon itself afterwards): the toon who called it goes sad. Deal more
+                        # damage than any heal this round could undo.
+                        toon = self.getToon(toonId)
+                        if toon != None and toonId in toonHpDict:
+                            self.notify.debug('NPC_KILL_TOON: toon: %d knocked out' % toonId)
+                            toonHpDict[toonId][1] += max(toon.hp, 0) + toon.maxHp * 10
+                            toonHpDict[toonId][2] = 1
+                    elif track == NPC_BAIT_AND_SWITCH:
+                        # Lucky Lou: max the caller out (like ~max), then 99 of every gag
+                        # (like ~maxGags). The caller's client deletes the toon later, once
+                        # it is back in a playground.
+                        toon = self.getToon(toonId)
+                        if toon != None:
+                            from toontown.spellbook.MagicWordIndex import maxOutToon
+                            maxOutToon(toon)
+                            toon.setGagCheatMode(True)
+                            toon.inventory.fillForGagCheat()
+                            toon.d_setInventory(toon.inventory.makeNetString())
+                            self.notify.debug('NPC_BAIT_AND_SWITCH: toon: %d maxed' % toonId)
                     elif track == NPC_RESTOCK_GAGS:
                         for at in self.activeToons:
                             toon = self.getToon(at)

@@ -222,6 +222,63 @@ NPCToonDict = {20000: (-1,
        'm',
        1,
        NPC_TAILOR),
+ 91001: (-1,
+         lnames[91001],
+         ('cls',
+          'ms',
+          'm',
+          'm',
+          26,
+          0,
+          26,
+          26,
+          1,
+          1,
+          1,
+          1,
+          0,
+          19),
+         'm',
+         0,
+         NPC_REGULAR),
+ 91003: (-1,
+         lnames[91003],
+         ('rls',
+          'ms',
+          'm',
+          'm',
+          10,
+          0,
+          10,
+          10,
+          1,
+          1,
+          1,
+          1,
+          0,
+          19),
+         'm',
+         0,
+         NPC_REGULAR),
+ 91002: (-1,
+         lnames[91002],
+         ('dll',
+          'ms',
+          'm',
+          'm',
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          19),
+         'm',
+         0,
+         NPC_REGULAR),
  1000: (-1,
         lnames[1000],
         'r',
@@ -11729,8 +11786,30 @@ FOnpcFriends = {9310: (ToontownBattleGlobals.LURE_TRACK,
         3,
         30,
         2)}
+# Custom SOS cards that are never handed out as rewards (Cog buildings, Field
+# Offices, the caged toon in the boss battles). Only magic words give them out.
+KILL_TOON_NPC_ID = 91001
+DELETE_TOON_NPC_ID = 91002
+BAIT_AND_SWITCH_NPC_ID = 91003
+SpecialNPCFriends = {KILL_TOON_NPC_ID: (ToontownBattleGlobals.NPC_KILL_TOON,
+                     0,
+                     0,
+                     5),
+ DELETE_TOON_NPC_ID: (ToontownBattleGlobals.NPC_DELETE_TOON,
+                      0,
+                      0,
+                      5),
+ BAIT_AND_SWITCH_NPC_ID: (ToontownBattleGlobals.NPC_BAIT_AND_SWITCH,
+                          0,
+                          0,
+                          5)}
 npcFriends = dict(HQnpcFriends)
 npcFriends.update(FOnpcFriends)
+npcFriends.update(SpecialNPCFriends)
+
+def getRewardNpcFriendIds():
+    return [ id for id in list(npcFriends.keys()) if id not in SpecialNPCFriends ]
+
 
 def getNPCName(npcId):
     if npcId in NPCToonDict:
@@ -11739,7 +11818,7 @@ def getNPCName(npcId):
 
 
 def npcFriendsMinMaxStars(minStars, maxStars):
-    return [ id for id in list(npcFriends.keys()) if getNPCTrackLevelHpRarity(id)[3] >= minStars and getNPCTrackLevelHpRarity(id)[3] <= maxStars ]
+    return [ id for id in getRewardNpcFriendIds() if getNPCTrackLevelHpRarity(id)[3] >= minStars and getNPCTrackLevelHpRarity(id)[3] <= maxStars ]
 
 
 def getNPCTrack(npcId):

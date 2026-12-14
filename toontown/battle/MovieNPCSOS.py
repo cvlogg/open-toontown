@@ -27,9 +27,24 @@ def __restockGags(attack, level, hp):
     return __doRestockGags(attack, level, hp)
 
 
+def __killToon(attack, level, hp):
+    return __doKillToon(attack, level, hp)
+
+
+def __deleteToon(attack, level, hp):
+    return __doDeleteToon(attack, level, hp)
+
+
+def __baitAndSwitch(attack, level, hp):
+    return __doBaitAndSwitch(attack, level, hp)
+
+
 NPCSOSfn_dict = {ToontownBattleGlobals.NPC_COGS_MISS: __cogsMiss,
  ToontownBattleGlobals.NPC_TOONS_HIT: __toonsHit,
- ToontownBattleGlobals.NPC_RESTOCK_GAGS: __restockGags}
+ ToontownBattleGlobals.NPC_RESTOCK_GAGS: __restockGags,
+ ToontownBattleGlobals.NPC_KILL_TOON: __killToon,
+ ToontownBattleGlobals.NPC_DELETE_TOON: __deleteToon,
+ ToontownBattleGlobals.NPC_BAIT_AND_SWITCH: __baitAndSwitch}
 
 def doNPCSOSs(NPCSOSs):
     if len(NPCSOSs) == 0:
@@ -123,7 +138,7 @@ def __getPartTrack(particleEffect, startDelay, durationDelay, partExtraArgs):
     return Sequence(Wait(startDelay), ParticleInterval(pEffect, parent, worldRelative, duration=durationDelay, cleanup=True))
 
 
-def __doSprinkle(attack, recipients, hp = 0):
+def __doSprinkle(attack, recipients, hp = 0, onHit = None):
     toon = NPCToons.createLocalNPC(attack['npcId'])
     if toon == None:
         return
@@ -149,7 +164,10 @@ def __doSprinkle(attack, recipients, hp = 0):
         explodeEffect = BattleParticles.createParticleEffect(file='pixieExplode')
         poofEffect = BattleParticles.createParticleEffect(file='pixiePoof')
         wallEffect = BattleParticles.createParticleEffect(file='pixieWall')
-        mtrack = Parallel(__getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, toon, 0]), __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]), __getPartTrack(explodeEffect, 2.7, 1.0, [explodeEffect, toon, 0]), __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]), __getPartTrack(wallEffect, 4.05, 1.2, [wallEffect, toon, 0]), __getSoundTrack(level, 2, duration=3.1, node=toon), Sequence(Func(face90, target, toon, battle), ActorInterval(toon, 'sprinkle-dust')), Sequence(Wait(delay), Func(__healToon, target, hp)))
+        hitTrack = Sequence(Wait(delay), Func(__healToon, target, hp))
+        if onHit:
+            hitTrack.append(Func(onHit, target))
+        mtrack = Parallel(__getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, toon, 0]), __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]), __getPartTrack(explodeEffect, 2.7, 1.0, [explodeEffect, toon, 0]), __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]), __getPartTrack(wallEffect, 4.05, 1.2, [wallEffect, toon, 0]), __getSoundTrack(level, 2, duration=3.1, node=toon), Sequence(Func(face90, target, toon, battle), ActorInterval(toon, 'sprinkle-dust')), hitTrack)
         effectTrack.append(mtrack)
 
     track.append(effectTrack)
@@ -233,6 +251,112 @@ def __doRestockGags(attack, level, hp):
     elif level == -1:
         text = TTLocalizer.MovieNPCSOSAll
     pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSRestockGags % text, track.getDuration())
+    return (track, pbpTrack)
+
+
+def __knockOut(target):
+    # Show the laff loss locally; the server sets the real hp when the movie ends.
+    if target.hp != None and target.hp > 0:
+        target.takeDamage(target.hp)
+
+
+def __doKillToon(attack, level, hp):
+    npc = NPCToons.createLocalNPC(attack['npcId'])
+    target = attack['toon']
+    if npc == None:
+        return (Sequence(), Sequence())
+    battle = attack['battle']
+    track = Sequence(teleportIn(attack, npc))
+    sprayEffect = BattleParticles.createParticleEffect(file='pixieSpray')
+    dropEffect = BattleParticles.createParticleEffect(file='pixieDrop')
+    poofEffect = BattleParticles.createParticleEffect(file='pixiePoof')
+    # Dark dust instead of the usual sparkly pink.
+    for effect in (sprayEffect, dropEffect, poofEffect):
+        effect.setColorScale(0.25, 0.2, 0.3, 1)
+    loseDuration = target.getDuration('lose')
+    hitDelay = 2.5
+    effectTrack = Parallel(
+        Sequence(Func(npc.headsUp, target), Func(npc.setChatAbsolute, TTLocalizer.MovieNPCSOSKillToonLine % target.getName(), CFSpeech | CFTimeout), ActorInterval(npc, 'sprinkle-dust')),
+        __getPartTrack(sprayEffect, 1.5, 0.5, [sprayEffect, npc, 0]),
+        __getPartTrack(dropEffect, 1.9, 2.0, [dropEffect, target, 0]),
+        __getPartTrack(poofEffect, 3.4, 1.0, [poofEffect, target, 0]),
+        Sequence(Wait(hitDelay), Func(__knockOut, target), ActorInterval(target, 'lose'), Func(target.pose, 'lose', max(target.getNumFrames('lose') - 1, 0))))
+    track.append(effectTrack)
+    track.append(Func(npc.setHpr, Vec3(180.0, 0.0, 0.0)))
+    track.append(Func(npc.clearChat))
+    track.append(teleportOut(attack, npc))
+    pbpText = attack['playByPlayText']
+    pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSKillToon, track.getDuration())
+    return (track, pbpTrack)
+
+
+def __markForDelete(target):
+    # Only the caller's own client deletes the toon, through the normal
+    # Pick-A-Toon delete request (the server checks it is on their account).
+    if target == base.localAvatar:
+        from toontown.toon import SOSToonDelete
+        SOSToonDelete.markLocalToonForDelete()
+
+
+def __doDeleteToon(attack, level, hp):
+    npc = NPCToons.createLocalNPC(attack['npcId'])
+    target = attack['toon']
+    if npc == None:
+        return (Sequence(), Sequence())
+    track = Sequence(teleportIn(attack, npc))
+    # No pixie dust: the toon glitches in and out of existence, then goes sad.
+    glitch = Sequence()
+    for i in range(6):
+        glitch.append(Func(target.hide))
+        glitch.append(Wait(0.12))
+        glitch.append(Func(target.show))
+        glitch.append(Wait(0.12 + 0.04 * i))
+    effectTrack = Sequence(
+        Func(npc.headsUp, target),
+        Func(npc.setChatAbsolute, TTLocalizer.MovieNPCSOSDeleteToonLine % target.getName(), CFSpeech | CFTimeout),
+        ActorInterval(npc, 'wave'),
+        Parallel(glitch, ActorInterval(target, 'conked')),
+        Func(target.show),
+        Func(__markForDelete, target),
+        Func(__knockOut, target),
+        ActorInterval(target, 'lose'),
+        Func(target.pose, 'lose', max(target.getNumFrames('lose') - 1, 0)))
+    track.append(effectTrack)
+    track.append(Func(npc.setHpr, Vec3(180.0, 0.0, 0.0)))
+    track.append(Func(npc.clearChat))
+    track.append(teleportOut(attack, npc))
+    pbpText = attack['playByPlayText']
+    pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSDeleteToon, track.getDuration())
+    return (track, pbpTrack)
+
+
+def __markForBait(target, npcId):
+    if target == base.localAvatar:
+        from toontown.toon import SOSToonDelete
+        SOSToonDelete.markLocalToonForBait(npcId)
+
+
+def __giveMaxLaff(target):
+    # Show the max laff right away (+N over the toon); the server sends the
+    # same values when the round ends.
+    from toontown.toonbase import ToontownGlobals
+    if target.hp == None:
+        return
+    target.setMaxHp(ToontownGlobals.MaxHpLimit)
+    target.toonUp(ToontownGlobals.MaxHpLimit - max(target.hp, 0))
+
+
+def __doBaitAndSwitch(attack, level, hp):
+    # Looks like a generous gift: pixie dust on the caller only.
+    target = attack['toon']
+    giftAttack = dict(attack)
+    giftAttack['baitTarget'] = [target]
+    track = __doSprinkle(giftAttack, 'baitTarget', 0, onHit=__giveMaxLaff)
+    if track == None:
+        return (Sequence(), Sequence())
+    track.append(Func(__markForBait, target, attack['npcId']))
+    pbpText = attack['playByPlayText']
+    pbpTrack = pbpText.getShowInterval(TTLocalizer.MovieNPCSOSBaitAndSwitch, track.getDuration())
     return (track, pbpTrack)
 
 

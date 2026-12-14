@@ -34,7 +34,7 @@ class DistributedLawbotBossAI(DistributedBossCogAI.DistributedBossCogAI, FSM.FSM
         self.cannons = None
         self.chairs = None
         self.gavels = None
-        self.cagedToonNpcId = random.choice(list(NPCToons.npcFriends.keys()))
+        self.cagedToonNpcId = random.choice(NPCToons.getRewardNpcFriendIds())
         self.bossMaxDamage = ToontownGlobals.LawbotBossMaxDamage
         self.recoverRate = 0
         self.recoverStartTime = 0

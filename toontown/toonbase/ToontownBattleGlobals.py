@@ -30,6 +30,14 @@ DROP_TRACK = 6
 NPC_RESTOCK_GAGS = 7
 NPC_TOONS_HIT = 8
 NPC_COGS_MISS = 9
+# Custom NPC SOS: knocks out (makes sad) the toon who calls it. See NPCToons.SpecialNPCFriends.
+NPC_KILL_TOON = 10
+# Custom NPC SOS: deletes the caller's toon (it goes sad, then the client
+# returns to Pick-A-Toon and deletes it there, leaving a 'Make A Toon' slot).
+NPC_DELETE_TOON = 11
+# Custom NPC SOS: maxes the caller (all tracks, 99 of every gag), then deletes
+# the toon a little after it gets back to a playground.
+NPC_BAIT_AND_SWITCH = 12
 MIN_TRACK_INDEX = 0
 MAX_TRACK_INDEX = 6
 MIN_LEVEL_INDEX = 0

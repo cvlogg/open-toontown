@@ -264,40 +264,45 @@ class MaxToon(MagicWord):
     accessLevel = 'ADMIN'
 
     def handleWord(self, invoker, avId, toon, *args):
-        from toontown.toonbase import ToontownGlobals
-        from toontown.quest import Quests
-        from toontown.suit import SuitDNA
-        from toontown.coghq import CogDisguiseGlobals
-
-        # TODO: Handle this better, like giving out all awards, set the quest tier, stuff like that.
-        # This is mainly copied from Anesidora just so I can better work on things.
-        toon.b_setTrackAccess([1, 1, 1, 1, 1, 1, 1])
-
-        toon.b_setMaxCarry(ToontownGlobals.MaxCarryLimit)
-        toon.b_setQuestCarryLimit(ToontownGlobals.MaxQuestCarryLimit)
-
-        toon.experience.maxOutExp()
-        toon.d_setExperience(toon.experience.makeNetString())
-
-        toon.inventory.maxOutInv()
-        toon.d_setInventory(toon.inventory.makeNetString())
-
-        toon.b_setMaxHp(ToontownGlobals.MaxHpLimit)
-        toon.b_setHp(ToontownGlobals.MaxHpLimit)
-
-        toon.b_setMaxMoney(250)
-        toon.b_setMoney(toon.maxMoney)
-        toon.b_setBankMoney(toon.maxBankMoney)
-
-        toon.b_setQuests([])
-        toon.b_setQuestCarryLimit(ToontownGlobals.MaxQuestCarryLimit)
-        toon.b_setRewardHistory(Quests.LOOPING_FINAL_TIER, [])
-
-        toon.b_setCogParts([*CogDisguiseGlobals.PartsPerSuitBitmasks])
-        toon.b_setCogTypes([SuitDNA.suitsPerDept - 1] * 4)
-        toon.b_setCogLevels([ToontownGlobals.MaxCogSuitLevel] * 4)
-
+        maxOutToon(toon)
         return f"Successfully maxed {toon.getName()}!"
+
+
+def maxOutToon(toon):
+    """Everything ~max does. Also used by the Lucky Lou SOS card."""
+    from toontown.toonbase import ToontownGlobals
+    from toontown.quest import Quests
+    from toontown.suit import SuitDNA
+    from toontown.coghq import CogDisguiseGlobals
+
+    # TODO: Handle this better, like giving out all awards, set the quest tier, stuff like that.
+    # This is mainly copied from Anesidora just so I can better work on things.
+    toon.b_setTrackAccess([1, 1, 1, 1, 1, 1, 1])
+
+    toon.b_setMaxCarry(ToontownGlobals.MaxCarryLimit)
+    toon.b_setQuestCarryLimit(ToontownGlobals.MaxQuestCarryLimit)
+
+    toon.experience.maxOutExp()
+    toon.d_setExperience(toon.experience.makeNetString())
+
+    toon.inventory.maxOutInv()
+    toon.d_setInventory(toon.inventory.makeNetString())
+
+    toon.b_setMaxHp(ToontownGlobals.MaxHpLimit)
+    toon.b_setHp(ToontownGlobals.MaxHpLimit)
+
+    toon.b_setMaxMoney(250)
+    toon.b_setMoney(toon.maxMoney)
+    toon.b_setBankMoney(toon.maxBankMoney)
+
+    toon.b_setQuests([])
+    toon.b_setQuestCarryLimit(ToontownGlobals.MaxQuestCarryLimit)
+    toon.b_setRewardHistory(Quests.LOOPING_FINAL_TIER, [])
+
+    toon.b_setCogParts([*CogDisguiseGlobals.PartsPerSuitBitmasks])
+    toon.b_setCogTypes([SuitDNA.suitsPerDept - 1] * 4)
+    toon.b_setCogLevels([ToontownGlobals.MaxCogSuitLevel] * 4)
+
     
 class Inventory(MagicWord):
     # by default restock the inventory
@@ -352,6 +357,76 @@ class MaxGags(MagicWord):
         toon.inventory.fillForGagCheat()
         toon.d_setInventory(toon.inventory.makeNetString())
         return "Gag cheat mode is on for {}: 99 of every unlocked gag, no misses, 255 damage.".format(toon.getName())
+
+class KillSOS(MagicWord):
+    aliases = ["knockoutsos", "deathsos", "sadsos"]
+    desc = "Gives the target the Sir Sadsalot SOS card, which makes the toon who calls it go sad."
+    advancedDesc = "Adds the given number of calls (default 1, max 100) of the Sir Sadsalot knockout SOS card " \
+                   "to the target's SOS cards. In battle, calling it drops the caller's laff to 0 and they go sad " \
+                   "like any other battle loss (gags are lost and they are sent back to the playground). It does " \
+                   "nothing to a toon with ~immortal on. The card is never given out as a reward."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("amount", int, False, 1)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import NPCToons
+        amount = args[0]
+        if amount < 1 or amount > toon.maxCallsPerNPC:
+            return "Amount must be between 1 and {}.".format(toon.maxCallsPerNPC)
+        npcId = NPCToons.KILL_TOON_NPC_ID
+        if not toon.attemptAddNPCFriend(npcId, amount):
+            return "{}'s SOS cards are full ({} different cards). Use some up first.".format(
+                toon.getName(), toon.getMaxNPCFriends())
+        return "Gave {} {} call(s) of the {} knockout SOS card. Call it from SOS in battle.".format(
+            toon.getName(), toon.NPCFriendsDict.get(npcId, amount), NPCToons.getNPCName(npcId))
+
+class DeleteSOS(MagicWord):
+    aliases = ["poofsos", "deletetoonsos"]
+    desc = "Gives the target the Professor Poof SOS card, which DELETES the toon who calls it."
+    advancedDesc = "Adds the given number of calls (default 1, max 100) of the Professor Poof delete-toon SOS card " \
+                   "to the target's SOS cards. In battle, calling it makes the caller go sad, then sends them to " \
+                   "Pick-A-Toon and deletes that toon for good, leaving a 'Make A Toon' slot. The card is never " \
+                   "given out as a reward."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("amount", int, False, 1)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import NPCToons
+        amount = args[0]
+        if amount < 1 or amount > toon.maxCallsPerNPC:
+            return "Amount must be between 1 and {}.".format(toon.maxCallsPerNPC)
+        npcId = NPCToons.DELETE_TOON_NPC_ID
+        if not toon.attemptAddNPCFriend(npcId, amount):
+            return "{}'s SOS cards are full ({} different cards). Use some up first.".format(
+                toon.getName(), toon.getMaxNPCFriends())
+        return "Gave {} {} call(s) of the {} delete-toon SOS card. WARNING: calling it deletes the toon for good.".format(
+            toon.getName(), toon.NPCFriendsDict.get(npcId, amount), NPCToons.getNPCName(npcId))
+
+class BaitSOS(MagicWord):
+    aliases = ["baitandswitchsos", "luckysos"]
+    desc = "Gives the target the Lucky Lou SOS card: it maxes the caller, then DELETES that toon in the playground."
+    advancedDesc = "Adds the given number of calls (default 1, max 100) of the Lucky Lou bait-and-switch SOS card " \
+                   "to the target's SOS cards. In battle, calling it maxes the caller like ~max and gives 99 of every " \
+                   "gag (~maxGags mode). A few seconds after the toon is next walking around a playground, Lucky Lou " \
+                   "teleports in, says gotcha, and the toon is sent to Pick-A-Toon and deleted for good. The card is " \
+                   "never given out as a reward."
+    execLocation = MagicWordConfig.EXEC_LOC_SERVER
+    accessLevel = 'ADMIN'
+    arguments = [("amount", int, False, 1)]
+
+    def handleWord(self, invoker, avId, toon, *args):
+        from toontown.toon import NPCToons
+        amount = args[0]
+        if amount < 1 or amount > toon.maxCallsPerNPC:
+            return "Amount must be between 1 and {}.".format(toon.maxCallsPerNPC)
+        npcId = NPCToons.BAIT_AND_SWITCH_NPC_ID
+        if not toon.attemptAddNPCFriend(npcId, amount):
+            return "{}'s SOS cards are full ({} different cards). Use some up first.".format(
+                toon.getName(), toon.getMaxNPCFriends())
+        return "Gave {} {} call(s) of the {} bait-and-switch SOS card. WARNING: the toon gets deleted afterwards.".format(
+            toon.getName(), toon.NPCFriendsDict.get(npcId, amount), NPCToons.getNPCName(npcId))
 
 class MaxDoodle(MagicWord):
     aliases = ["maxpet", "maxdoodles", "maxpets"]
