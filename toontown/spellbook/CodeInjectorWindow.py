@@ -14,6 +14,10 @@ output box, and any exception is shown as a traceback instead of crashing the ga
 Keys in the code box:
   Ctrl+Enter or F5     run (only the selected text, if there is a selection)
   Ctrl+Up / Ctrl+Down  step back and forward through code you ran before
+  Ctrl+S               save the code under the name in the Name box
+
+Saved code is kept in injector_snippets.json in the game folder (see
+CodeInjectorSnippets) and picked from the Saved Code menu.
   Tab                  insert four spaces
 """
 
@@ -27,6 +31,7 @@ import traceback
 from direct.directnotify import DirectNotifyGlobal
 
 from toontown.spellbook.CodeInjectorExamples import EXAMPLES
+from toontown.spellbook.CodeInjectorSnippets import SnippetStore
 
 INDENT = '    '
 TASK_NAME = 'codeInjectorTkLoop'
@@ -40,6 +45,7 @@ class InjectorSession:
     def __init__(self):
         self.namespace = {'__name__': '__injector__', '__builtins__': builtins}
         self.history = []
+        self.snippets = SnippetStore()
 
     def refreshNamespace(self):
         ns = self.namespace
@@ -102,7 +108,7 @@ class CodeInjectorWindow:
         else:
             self.window = tk.Toplevel(tkRoot)
         self.window.title('Python Injector')
-        self.window.geometry('680x760')
+        self.window.geometry('680x800')
         self.window.minsize(420, 400)
         self.window.protocol('WM_DELETE_WINDOW', self.destroy)
         self.alive = True
@@ -135,8 +141,28 @@ class CodeInjectorWindow:
         self.onTop = tk.BooleanVar(value=True)
         tk.Checkbutton(bar, text='Always on top', variable=self.onTop,
                        command=self.updateOnTop).pack(side=tk.RIGHT)
+
+        # Saved code
+        saveBar = tk.Frame(self.window)
+        saveBar.pack(side=tk.TOP, fill=tk.X, padx=6, pady=3)
+        tk.Label(saveBar, text='Name:').pack(side=tk.LEFT)
+        self.snippetName = tk.Entry(saveBar, width=22)
+        self.snippetName.pack(side=tk.LEFT, padx=(2, 6))
+        self.snippetName.bind('<Return>', lambda e: self.saveSnippet())
+        tk.Button(saveBar, text='Save Code', command=self.saveSnippet).pack(side=tk.LEFT)
+        self.savedButton = tk.Menubutton(saveBar, text='Saved Code ▾', relief=tk.RAISED, width=14)
+        self.savedMenu = tk.Menu(self.savedButton, tearoff=0)
+        self.savedButton.configure(menu=self.savedMenu)
+        self.savedButton.pack(side=tk.LEFT, padx=6)
+        self.deleteButton = tk.Button(saveBar, text='Delete Saved', width=13, command=self.deleteSnippet)
+        self.deleteButton.pack(side=tk.LEFT)
+        self.deleteButtonFg = self.deleteButton.cget('fg')
+        self.deleteArmed = None
+        self.runOnPick = tk.BooleanVar(value=False)
+        self.rebuildSavedMenu()
+
         tk.Label(self.window, text='Ctrl+Enter or F5: run (selection only, if any)    '
-                                   'Ctrl+Up/Down: history    Tab: indent',
+                                   'Ctrl+Up/Down: history    Ctrl+S: save    Tab: indent',
                  fg='#666666', anchor='w').pack(side=tk.TOP, fill=tk.X, padx=8)
 
         # Output box
@@ -157,10 +183,18 @@ class CodeInjectorWindow:
         self.code.bind('<Tab>', self.__handleTab)
         self.code.bind('<Control-Up>', lambda e: self.__historyStep(-1))
         self.code.bind('<Control-Down>', lambda e: self.__historyStep(1))
+        for sequence in ('<Control-s>', '<Control-S>'):
+            self.code.bind(sequence, self.__handleSaveKey)
+            self.snippetName.bind(sequence, self.__handleSaveKey)
 
         self.updateOnTop()
         self.writeOutput('Python %s. Names ready: base, render, aspect2d, render2d, localAvatar, cr.\n'
                          % sys.version.split()[0], 'note')
+        store = session.snippets
+        if store.loadProblem:
+            self.writeOutput(store.loadProblem + '\n', 'error')
+        elif store.snippets:
+            self.writeOutput('%d saved snippet(s) in the Saved Code menu.\n' % len(store.snippets), 'note')
         if self.ownsLoop:
             taskMgr.add(self.__tkLoop, TASK_NAME)
         self.code.focus_set()
@@ -221,6 +255,94 @@ class CodeInjectorWindow:
         self.code.insert('1.0', source)
         self.code.focus_set()
         self.writeOutput('Loaded example "%s". Press Submit Code or Ctrl+Enter to run it.\n' % label, 'note')
+
+    # ---------------------------------------------------------------- saved code
+
+    def __handleSaveKey(self, event):
+        self.saveSnippet()
+        return 'break'
+
+    def rebuildSavedMenu(self):
+        menu = self.savedMenu
+        menu.delete(0, self.tk.END)
+        names = self.session.snippets.names()
+        if not names:
+            menu.add_command(label='(nothing saved yet)', state=self.tk.DISABLED)
+        for name in names:
+            menu.add_command(label=name, command=lambda n=name: self.pickSnippet(n))
+        menu.add_separator()
+        menu.add_checkbutton(label='Run when picked', variable=self.runOnPick)
+        self.savedButton.configure(text='Saved Code (%d) ▾' % len(names) if names else 'Saved Code ▾')
+
+    def saveSnippet(self):
+        name = self.snippetName.get().strip()
+        code = self.code.get('1.0', 'end-1c')
+        if not code.strip():
+            self.writeOutput('Nothing to save: the code box is empty.\n', 'error')
+            return
+        if not name:
+            # Default to the first line of the code so one click always saves something.
+            name = code.strip().splitlines()[0].strip()[:40]
+            self.snippetName.delete(0, self.tk.END)
+            self.snippetName.insert(0, name)
+        try:
+            replaced = self.session.snippets.put(name, code)
+        except OSError as e:
+            self.writeOutput("Couldn't save \"%s\": %s\n" % (name, e), 'error')
+            return
+        self.rebuildSavedMenu()
+        self.writeOutput('%s "%s" in %s\n' % ('Updated' if replaced else 'Saved', name,
+                                              self.session.snippets.path), 'note')
+
+    def pickSnippet(self, name):
+        code = self.session.snippets.get(name)
+        if code is None:
+            return
+        self.code.delete('1.0', self.tk.END)
+        self.code.insert('1.0', code)
+        self.snippetName.delete(0, self.tk.END)
+        self.snippetName.insert(0, name)
+        self.disarmDelete()
+        self.code.focus_set()
+        if self.runOnPick.get():
+            self.runFromBox()
+        else:
+            self.writeOutput('Loaded saved code "%s". Press Submit Code or Ctrl+Enter to run it.\n' % name,
+                             'note')
+
+    def deleteSnippet(self):
+        name = self.snippetName.get().strip()
+        store = self.session.snippets
+        if store.get(name) is None:
+            self.writeOutput('Pick a saved snippet first (Saved Code menu), then press Delete Saved.\n'
+                             if not name else 'No saved code is named "%s".\n' % name, 'error')
+            return
+        if self.deleteArmed != name:
+            # First press only asks; a second press within a few seconds deletes.
+            self.disarmDelete()
+            self.deleteArmed = name
+            self.deleteButton.configure(text='Really delete?', fg='#b00000')
+            self.deleteTimer = self.window.after(4000, self.disarmDelete)
+            return
+        self.disarmDelete()
+        try:
+            store.delete(name)
+        except OSError as e:
+            self.writeOutput("Couldn't delete \"%s\": %s\n" % (name, e), 'error')
+            return
+        self.rebuildSavedMenu()
+        self.writeOutput('Deleted saved code "%s". The code box still has it if you want it back.\n' % name,
+                         'note')
+
+    def disarmDelete(self):
+        if self.deleteArmed is None:
+            return
+        self.deleteArmed = None
+        try:
+            self.window.after_cancel(self.deleteTimer)
+            self.deleteButton.configure(text='Delete Saved', fg=self.deleteButtonFg)
+        except self.tk.TclError:
+            pass
 
     # ---------------------------------------------------------------- running
 
