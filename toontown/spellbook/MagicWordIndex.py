@@ -355,8 +355,8 @@ class MaxGags(MagicWord):
 
 class KillSOS(MagicWord):
     aliases = ["knockoutsos", "deathsos", "sadsos"]
-    desc = "Gives the target the Lights-Out Larry SOS card, which makes the toon who calls it go sad."
-    advancedDesc = "Adds the given number of calls (default 1, max 100) of the Lights-Out Larry knockout SOS card " \
+    desc = "Gives the target the Sir Sadsalot SOS card, which makes the toon who calls it go sad."
+    advancedDesc = "Adds the given number of calls (default 1, max 100) of the Sir Sadsalot knockout SOS card " \
                    "to the target's SOS cards. In battle, calling it drops the caller's laff to 0 and they go sad " \
                    "like any other battle loss (gags are lost and they are sent back to the playground). It does " \
                    "nothing to a toon with ~immortal on. The card is never given out as a reward."

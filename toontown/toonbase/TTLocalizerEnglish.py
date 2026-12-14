@@ -6953,7 +6953,7 @@ CatalogPastButtonText = 'To Past Items'
 TutorialHQOfficerName = 'HQ Harry'
 NPCToonNames = {20000: 'Tutorial Tom',
  999: 'Toon Tailor',
- 91001: 'Lights-Out Larry',
+ 91001: 'Sir Sadsalot',
  1000: lToonHQ,
  20001: Flippy,
  2001: Flippy,
