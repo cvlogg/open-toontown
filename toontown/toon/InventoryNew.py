@@ -175,6 +175,8 @@ class InventoryNew(InventoryBase.InventoryBase, DirectFrame):
 
     def load(self):
         self.notify.debug('Loading Inventory for %d' % self.toon.doId)
+        from toontown.battle import GlockProp
+        GlockProp.installGlockIcon()
         invModel = loader.loadModel('phase_3.5/models/gui/inventory_icons')
         self.invModels = []
         for track in range(len(AvPropsNew)):

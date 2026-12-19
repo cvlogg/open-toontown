@@ -115,3 +115,7 @@ playground-cogs-per-playground 4
 # Toon-Up on Cogs (client and AI): Toon-Up gags target Cogs and do damage equal to
 # their Toon-Up amount instead of healing toons. Set #f for the original heals.
 toonup-damages-cogs #t
+
+# Glock (client): the Squirt Gun gag becomes a handgun that fires bullets, and is
+# renamed Glock. Damage and accuracy are unchanged. Set #f for the water pistol.
+squirt-gun-is-glock #t

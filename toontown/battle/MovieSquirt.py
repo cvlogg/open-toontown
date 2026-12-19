@@ -10,6 +10,7 @@ from direct.directnotify import DirectNotifyGlobal
 from . import BattleParticles
 from toontown.toonbase import ToontownGlobals
 from toontown.toonbase import ToontownBattleGlobals
+from . import GlockProp
 import random
 import functools
 notify = DirectNotifyGlobal.directNotify.newCategory('MovieSquirt')
@@ -375,6 +376,8 @@ def __doWaterGlass(squirt, delay, fShowStun):
 
 
 def __doWaterGun(squirt, delay, fShowStun):
+    if GlockProp.SquirtGunIsGlock:
+        return __doGlock(squirt, delay, fShowStun)
     toon = squirt['toon']
     level = squirt['level']
     hpbonus = squirt['hpbonus']
@@ -430,6 +433,135 @@ def __doWaterGun(squirt, delay, fShowStun):
     tracks.append(pistolTrack)
     if hp > 0:
         tracks.append(__getSplashTrack(targetPoint, 0.3, tSpray + dSprayScale, battle))
+    if hp > 0 or delay <= 0:
+        tracks.append(__getSuitTrack(suit, tContact, tSuitDodges, hp, hpbonus, kbbonus, 'squirt-small-react', died, leftSuits, rightSuits, battle, toon, fShowStun, revived=revived))
+    return tracks
+
+
+def __doGlock(squirt, delay, fShowStun):
+    # Glock mod (squirt-gun-is-glock): same timing, damage and Cog reaction as
+    # the Squirt Gun, but the toon pulls a handgun and fires three bullets.
+    toon = squirt['toon']
+    target = squirt['target']
+    hpbonus = squirt['hpbonus']
+    suit = target['suit']
+    hp = target['hp']
+    kbbonus = target['kbbonus']
+    died = target['died']
+    revived = target['revived']
+    leftSuits = target['leftSuits']
+    rightSuits = target['rightSuits']
+    battle = squirt['battle']
+    suitPos = suit.getPos(battle)
+    origHpr = toon.getHpr(battle)
+    hitSuit = hp > 0
+    dGunScale = 0.5
+    dGunHold = 1.8
+    tFirstShot = 48.0 / toon.getFrameRate('water-gun')
+    shotGap = 0.18
+    numShots = 3
+    dBullet = 0.12
+    tContact = tFirstShot + dBullet
+    tSuitDodges = 1.1
+    tracks = Parallel()
+    toonTrack = Sequence(Func(toon.headsUp, battle, suitPos), ActorInterval(toon, 'water-gun'), Func(toon.loop, 'neutral'), Func(toon.setHpr, battle, origHpr))
+    tracks.append(toonTrack)
+    hand = toon.getRightHands()[0]
+    holder = NodePath('glock-holder')
+    glock = GlockProp.makeGlock()
+    glock.reparentTo(holder)
+    muzzle = glock.find('**/muzzle')
+    flash = GlockProp.makeMuzzleFlash()
+    flash.reparentTo(muzzle)
+    flash.setScale(0.9)
+    flash.hide()
+    targetPoint = lambda suit = suit: __suitTargetPoint(suit)
+    taskName = 'glockFollowHand-%s' % id(holder)
+
+    def followHand(task):
+        if holder.isEmpty() or hand.isEmpty():
+            return task.done
+        holder.setPos(render, hand.getPos(render))
+        holder.lookAt(render, targetPoint(), Vec3(0, 0, 1))
+        return task.cont
+
+    def showGun():
+        holder.reparentTo(render)
+        toon.update(0)
+        if not hand.isEmpty():
+            holder.setPos(render, hand.getPos(render))
+            holder.lookAt(render, targetPoint(), Vec3(0, 0, 1))
+        taskMgr.add(followHand, taskName, priority=40)
+
+    def removeGun():
+        taskMgr.remove(taskName)
+        if not holder.isEmpty():
+            holder.removeNode()
+
+    shotSounds = []
+    for i in range(numShots):
+        try:
+            sfx = base.loader.loadSfx(GlockProp.GUNSHOT_SOUND)
+        except Exception:
+            sfx = None
+        shotSounds.append(sfx)
+
+    def playShot(sfx):
+        if sfx:
+            sfx.setPlayRate(GlockProp.GUNSHOT_PLAY_RATE)
+            sfx.setVolume(GlockProp.GUNSHOT_VOLUME)
+            sfx.play()
+
+    def bulletTrack(index):
+        bullet = GlockProp.makeBullet()
+        endInfo = {}
+
+        def launch():
+            toon.update(0)
+            start = muzzle.getPos(render)
+            end = Point3(targetPoint())
+            if hitSuit:
+                end += Vec3(random.uniform(-0.25, 0.25), 0, random.uniform(-0.3, 0.3))
+            else:
+                end += Vec3(random.uniform(-2.0, 2.0), 0, random.uniform(0.8, 1.6))
+                end = start + (end - start) * 1.8
+            endInfo['start'] = start
+            endInfo['end'] = end
+            bullet.reparentTo(render)
+            bullet.setPos(start)
+            bullet.lookAt(end)
+
+        def fly(t):
+            if bullet.isEmpty() or 'start' not in endInfo:
+                return
+            bullet.setPos(endInfo['start'] + (endInfo['end'] - endInfo['start']) * t)
+
+        def spark():
+            if not hitSuit or 'end' not in endInfo:
+                return
+            s = GlockProp.makeHitSpark()
+            s.reparentTo(render)
+            s.setPos(endInfo['end'])
+            s.setScale(0.9)
+            Sequence(LerpScaleInterval(s, 0.12, 1.6, startScale=0.4), Func(s.removeNode)).start()
+
+        return Sequence(Func(battle.movie.needRestoreRenderProp, bullet), Func(launch), LerpFunctionInterval(fly, fromData=0.0, toData=1.0, duration=dBullet), Func(spark), Func(MovieUtil.removeProp, bullet), Func(battle.movie.clearRenderProp, bullet))
+
+    def shotTrack(index):
+        recoil = Sequence(LerpHprInterval(glock, 0.04, Vec3(0, 22, 0), startHpr=Vec3(0, 0, 0)), LerpHprInterval(glock, 0.1, Vec3(0, 0, 0)))
+        flashTrack = Sequence(Func(flash.setR, random.uniform(0, 90)), Func(flash.show), Wait(0.06), Func(flash.hide))
+        return Parallel(Func(playShot, shotSounds[index]), flashTrack, recoil, bulletTrack(index))
+
+    gunTrack = Sequence(Func(battle.movie.needRestoreRenderProp, holder), Func(showGun), LerpScaleInterval(glock, dGunScale, glock.getScale(), startScale=MovieUtil.PNT3_NEARZERO), Wait(tFirstShot - dGunScale))
+    shots = Parallel()
+    for i in range(numShots):
+        shots.append(Sequence(Wait(i * shotGap), shotTrack(i)))
+    gunTrack.append(shots)
+    gunTrack.append(Wait(dGunHold))
+    gunTrack.append(LerpScaleInterval(glock, dGunScale, MovieUtil.PNT3_NEARZERO))
+    gunTrack.append(Func(removeGun))
+    gunTrack.append(Func(battle.movie.clearRenderProp, holder))
+    tracks.append(gunTrack)
     if hp > 0 or delay <= 0:
         tracks.append(__getSuitTrack(suit, tContact, tSuitDodges, hp, hpbonus, kbbonus, 'squirt-small-react', died, leftSuits, rightSuits, battle, toon, fShowStun, revived=revived))
     return tracks
